@@ -1,0 +1,26 @@
+# Wyniki kompilacji i paczki lokalne
+/app/
+/build/
+**/[Bb]in/
+**/[Oo]bj/
+*.zip
+*.bundle
+
+# Ustawienia lokalne
+.vs/
+.vscode/
+*.user
+*.suo
+
+# Banki, nagrania i diagnostyka
+*.vlcspllib
+*.vlcspl*
+*.wav
+*.flac
+*.aif
+*.aiff
+*.log
+*.tmp
+*.dmp
+*.png
+!/docs/*.png

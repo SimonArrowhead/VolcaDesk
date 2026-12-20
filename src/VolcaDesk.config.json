@@ -1,0 +1,6 @@
+{
+  "debug": {
+    "verifySampleReads": false,
+    "enableMidiReleaseShortcut": false
+  }
+}

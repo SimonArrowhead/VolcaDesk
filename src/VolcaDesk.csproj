@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Version>0.2.60</Version>
+    <ApplicationIcon>VD.ico</ApplicationIcon>
+    <NuGetAudit>false</NuGetAudit>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\examples\VDESK-Beat.mid" Link="VDESK-Beat.mid" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+    <None Include="..\LICENSE" Link="VolcaDesk-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="NAudio-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Compile Remove="Transport\*.cs" />
+    <None Update="VolcaDesk.config.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="$(BaseIntermediateOutputPath)VolcaPort.exe" Link="VolcaPort.exe" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always"/>
+  </ItemGroup>
+  <Target Name="BuildPort" BeforeTargets="PrepareForBuild">
+    <MakeDir Directories="$(BaseIntermediateOutputPath)" />
+    <Exec Command="&quot;$(WINDIR)\Microsoft.NET\Framework\v4.0.30319\csc.exe&quot; /nologo /codepage:65001 /target:exe /platform:x86 /out:&quot;$(BaseIntermediateOutputPath)VolcaPort.exe&quot; Transport\PortHost.cs" />
+  </Target>
+</Project>

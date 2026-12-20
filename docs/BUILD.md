@@ -1,0 +1,42 @@
+# Building VolcaDesk 0.2.60
+
+The [main project](../src/VolcaDesk.csproj) is a Windows Forms application written in C#. Its build target also calls the .NET Framework compiler at `%WINDIR%\Microsoft.NET\Framework\v4.0.30319\csc.exe` to produce the small x86 MIDI process, VolcaPort.exe. Keep both executables in the same directory.
+
+## Build and test
+
+Start PowerShell at the repository root on Windows x64. Install the .NET 10 SDK with Windows desktop support. The first restore needs access to NuGet. Put ffmpeg.exe and ffprobe.exe on PATH to run the audio tests.
+
+```powershell
+dotnet build .\src -c Release -warnaserror
+dotnet run --project .\tests -c Release
+```
+
+The test app opens actual desktop windows. Leave the mouse and modifier keys alone until it closes. It uses a simulated MIDI transport and generated samples. You do not need a Volca. The optional command below also renders previews in a new directory. It only uses generated examples when no library file arguments are supplied.
+
+```powershell
+New-Item -ItemType Directory -Force .\build\previews
+dotnet run --project .\tests -c Release -- .\build\previews\example.png
+```
+
+The two screenshots in the README use [ReadmePreview.cs](../tests/ReadmePreview.cs). Other test output may show machine-specific information. Check any image before sharing it.
+
+## Package the release
+
+Install Inno Setup 6.5 or later in the 6.x series with Polish, German and Spanish language files. The [build script](../installer/Build.ps1) downloads the Simplified Chinese language file from a pinned Inno Setup revision on the first run and verifies its SHA-256 checksum. You can pass `-Compiler` with the full path to ISCC.exe.
+
+```powershell
+.\installer\Build.ps1 -Portable
+Get-FileHash .\build\0.2.60\VolcaDesk-0.2.60-beta-win-x64-* -Algorithm SHA256
+```
+
+The installer and ZIP use the same self-contained win-x64 publish directory. To exercise installer language selection, reinstallation and removal, run `.\installer\Test-Setup.ps1`. It builds a separate test installer in the build directory, with no registration or Start menu shortcuts. The production installer is for the current Windows user.
+
+The SHA-256 values on the release page identify the specific downloads. Building locally with a different SDK, runtime patch or packaging tool can produce different files. The packages are unsigned. The ZIP runs without installation but still stores user preferences on the PC.
+
+## Third-party components
+
+- The VolcaDesk code, MIDI helper, example beat and build scripts are released under the [MIT license](../LICENSE).
+- [NAudio.WinMM](https://www.nuget.org/packages/NAudio.WinMM/2.2.1) and [NAudio.Wasapi](https://www.nuget.org/packages/NAudio.Wasapi/2.2.1) 2.2.1 handle audio output and Windows audio-session information. See the [NAudio notice](../src/NAudio-LICENSE.txt).
+- The Windows packages include the .NET 10 runtime and Windows Desktop components with the license and third-party notices supplied by the runtime packages.
+- [Inno Setup](https://jrsoftware.org/isinfo.php) builds the installer. [FFmpeg and ffprobe](https://ffmpeg.org/download.html) are separate tools used for audio conversion. Neither FFmpeg nor a KORG driver is distributed in these packages.
+- All product names belong to their respective owners. VolcaDesk is an independent implementation. No KORG installer, firmware, factory library or sample pack is included.
