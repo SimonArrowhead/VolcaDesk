@@ -2,15 +2,21 @@
 
 A Windows sample librarian and pattern editor for the **KORG volca sample 2**. Listen to a whole beat on your PC, swap the kick without losing the rhythm, and see exactly what will change before you send anything back.
 
-**[Download the Windows x64 installer](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.64/VolcaDesk-0.2.64-beta-win-x64-Setup.exe)** · **[Download the portable ZIP](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.64/VolcaDesk-0.2.64-beta-win-x64-Portable.zip)** · [Release notes and checksums](https://github.com/SimonArrowhead/VolcaDesk/releases/tag/v0.2.64) · [Instrukcja po polsku](docs/INSTRUKCJA-PL.md)
+**[Download the Windows x64 installer](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.65/VolcaDesk-0.2.65-beta-win-x64-Setup.exe)** · **[Download the portable ZIP](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.65/VolcaDesk-0.2.65-beta-win-x64-Portable.zip)** · [Release notes and checksums](https://github.com/SimonArrowhead/VolcaDesk/releases/tag/v0.2.65) · [Instrukcja po polsku](docs/INSTRUKCJA-PL.md)
 
-> **0.2.64 beta · Please back up your music first.** Both downloads are unsigned. Reading a library has been tested on a real volca sample 2. **Writing to the instrument is experimental and has only been tested on a simulator.** You can try the editor and export WAV files without sending anything.
+> **0.2.65 beta · Please back up your music first.** Both downloads are unsigned. Reading a library has been tested on a real volca sample 2. **Writing to the instrument is experimental and has only been tested on a simulator.** You can try the editor and export WAV files without sending anything.
 
 ![VolcaDesk showing the file browser, library, 16-step pattern grid, waveform and track editor](docs/volcadesk.png)
 
 Both screenshots use generated sounds and a simulated instrument. The folders are made up too.
 
-## What's new in 0.2.64
+## What's new in 0.2.65
+
+Changed a kick and the beat that uses it? When you edit both samples and patterns, **Library → Send to Volca → Send all** lets you confirm both lists at once. Check the numbers first, including any slots or patterns marked for clearing. Only the listed changes go to the Volca.
+
+VolcaDesk checks both lists before writing anything, then writes and reads back the samples before moving on to patterns. You can still choose **Send samples** or **Send patterns** separately. [What happens if I press Esc?](#before-using-usb-or-send-to-volca)
+
+### Also in [0.2.64](https://github.com/SimonArrowhead/VolcaDesk/releases/tag/v0.2.64)
 
 Since the first public beta, you can select several files, samples, patterns or tracks and move them together. Try selecting an open and a closed hi-hat and turning both down in one go. Their relative levels stay intact until one hits its limit. One **Ctrl+Z** puts both back.
 
@@ -47,7 +53,7 @@ I get why you might hesitate to run a random EXE, especially one made this way. 
 - **MIDI pattern import (beta).** Export a Standard MIDI File from FL Studio or another DAW. Pick a 16-step section and map up to ten parts to sounds. Try [the included beat](examples/VDESK-Beat.mid) with your own samples. Native DAW projects such as .flp need to be exported first.
 - **A little desktop player.** Single play, a whole list, repeat, shuffle without repeats and shuffle repeat. Snap panels together, resize shared edges or roll a window up. Four skins and five interface languages (English, Polish, German, Spanish and Simplified Chinese). Some diagnostics are still in Polish.
 
-![VolcaDesk 0.2.64 in the Winamp skin with the closed and open hi-hats selected in the Library, track grid and Pattern Editor](docs/winamp.png)
+![VolcaDesk in the Winamp skin with the closed and open hi-hats selected in the Library, track grid and Pattern Editor](docs/winamp.png)
 
 *Choose **▼ → Theme → Winamp** for this look. Here I selected tracks 04 and 05 together. The waveform shows one cycle of the beat.*
 
@@ -77,7 +83,7 @@ Library and pattern undo affect your working copy in memory. Saved libraries and
 ### Before using USB or Send to Volca
 
 - **USB recovery can briefly disconnect MIDI.** After a communication failure during download, the app may reopen MIDI, ask Windows to restart the Volca USB device or restart an external hub when it detects only the Volca there. If it detects other devices on the hub it asks first. Save your work in other apps and avoid a shared hub during a session. Esc cancels recovery, though Windows may finish an operation already in progress.
-- **Send to Volca changes instrument memory.** Read the numbers and any positions marked for clearing. When both groups changed, send samples first, then click again to confirm patterns. It reads back each written item. Esc stops after the current item. Earlier writes remain on the device. Keep power and USB connected.
+- **Send to Volca changes instrument memory.** Look through both lists before choosing **Send all**. Keep power and USB connected. **Esc** stops the transfer after the current item. If the transfer stops or a write fails, earlier writes stay on the device. Check the confirmed count and any items still marked with a star. On retry, VolcaDesk skips changes it has already verified.
 - There is no one-click full restore here. Cross-check important backups before relying on them. [Testing, limits and USB behaviour](docs/TESTING.md) explains what has and hasn't been tried.
 
 ## Build it yourself
@@ -87,7 +93,7 @@ Use a Windows x64 desktop with the .NET 10 SDK and .NET Framework 4.x. The SDK c
 ```powershell
 git clone https://github.com/SimonArrowhead/VolcaDesk.git
 Set-Location VolcaDesk
-git checkout v0.2.64
+git checkout v0.2.65
 dotnet build .\src -c Release
 dotnet run --project .\tests -c Release
 dotnet run --project .\src -c Release
@@ -95,7 +101,7 @@ dotnet run --project .\src -c Release
 
 The tests open desktop windows and use generated data with simulated MIDI. [Build the installer and portable ZIP](docs/BUILD.md) from the same source, or inspect [the MIDI helper](src/Transport/PortHost.cs), [USB recovery](src/MidiRecovery.cs) and [device write code](src/UploadProtocol.cs) first.
 
-To compare a download or a rebuild, use the [SHA-256 list](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.64/SHA256SUMS.txt) for this release. There's also an [MD5 list](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.64/MD5SUMS.txt) for older tools. [Verification instructions](installer/README.md) include the tool versions I used.
+To compare a download or a rebuild, use the [SHA-256 list](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.65/SHA256SUMS.txt) for this release. There's also an [MD5 list](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.65/MD5SUMS.txt) for older tools. [Verification instructions](installer/README.md) include the tool versions I used.
 
 ## What's in this repository
 

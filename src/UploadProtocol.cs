@@ -124,7 +124,6 @@ sealed class Upload(Library target,bool patterns,int[] indices) {
     internal readonly List<int> Verified=[];
     internal int? Unconfirmed;
     internal DeviceCapacity? Memory;
-    internal int Channel;
     internal string Item(int i)=>Patterns?$"Pattern {i+1:00}":$"Slot {i:000}";
     internal static string Positions(int[] list,bool patterns){
         string Number(int i)=>patterns?$"{i+1:00}":$"{i:000}";
@@ -142,10 +141,7 @@ sealed class Upload(Library target,bool patterns,int[] indices) {
     internal string Removed=>Positions(indices.Where(Removing).ToArray(),Patterns);
     internal int Count=>indices.Length;
 
-    internal void Run(IWriter io,DeviceChanges changes,Action<Report> report,CancellationToken ct){
-        Library.Check(!Target.OverLimit && Count>0,"Nie można wysłać tej biblioteki.");
-        ct.ThrowIfCancellationRequested();
-        int channel=Channel=Protocol.Channel(io,ct);
+    int[] Prepare(IWriter io,int channel,DeviceChanges changes,Action<Report> report,int start,CancellationToken ct){
         var previous=changes.Last;
         var toWrite=new List<(int Index,int Delta)>();
         void Progress(int step,string title,string detail)=>report(new(step,title,detail,Target.Used,Target.Size));
@@ -153,7 +149,7 @@ sealed class Upload(Library target,bool patterns,int[] indices) {
         // Najpierw sprawdź wszystkie cele. Konflikt w ostatniej pozycji nie może skutkować zapisem pierwszej.
         if(Patterns){
             foreach(int i in indices){
-                Progress(0,"SPRAWDZAM",Item(i));
+                Progress(start,"SPRAWDZAM",Item(i));
                 Library.PatternValid(Target.Patterns[i]);
                 var actual=Protocol.ReadOne(io,channel,0x1d,i,7936,ct);
                 if(actual.AsSpan().SequenceEqual(Target.Patterns[i]))Verified.Add(i);
@@ -187,33 +183,57 @@ sealed class Upload(Library target,bool patterns,int[] indices) {
             Library.Check(projected<=DiskClip.Limit,"Po uwzględnieniu pozostałych sampli na Volce "+DeviceCapacity.Excess(projected));
             Memory=new(used,projected,null);
         }
-        int start=Patterns?0:40;
         // Najpierw operacje zwalniające miejsce. Nigdy nie kasuj dodatkowego slotu na zapas.
-        foreach(var (i,_) in toWrite.OrderBy(x=>x.Delta)){
-            ct.ThrowIfCancellationRequested();
-            Progress(start+(215-start)*Verified.Count/Count,"WYSYŁAM",Item(i)+"   •   Esc zatrzyma po tej pozycji");
-            Unconfirmed=i;
-            Protocol.WriteOne(io,channel,Target,Patterns,i);
-            bool same=Patterns
-                ?Protocol.ReadOne(io,channel,0x1d,i,7936,default).AsSpan().SequenceEqual(Target.Patterns[i])
-                :DeviceChanges.Equal(Target.Slots[i],Protocol.ReadSlot(io,channel,i,
-                    Protocol.ReadOne(io,channel,0x1e,i,32,default),default));
-            Library.Check(same,"Dane odczytane po zapisie różnią się od wysłanych.");
-            Verified.Add(i);
-            Unconfirmed=null;
+        return toWrite.OrderBy(x=>x.Delta).Select(x=>x.Index).ToArray();
+    }
+
+    void WriteVerified(IWriter io,int channel,int i){
+        Unconfirmed=i;
+        Protocol.WriteOne(io,channel,Target,Patterns,i);
+        bool same=Patterns
+            ?Protocol.ReadOne(io,channel,0x1d,i,7936,default).AsSpan().SequenceEqual(Target.Patterns[i])
+            :DeviceChanges.Equal(Target.Slots[i],Protocol.ReadSlot(io,channel,i,
+                Protocol.ReadOne(io,channel,0x1e,i,32,default),default));
+        Library.Check(same,"Dane odczytane po zapisie różnią się od wysłanych.");
+        Verified.Add(i);
+        Unconfirmed=null;
+    }
+
+    internal static int Run(Upload[] jobs,IWriter io,DeviceChanges changes,Action<Report> report,CancellationToken ct){
+        Library.Check(jobs.Length is 1 or 2 && jobs.All(j=>j.Target==jobs[0].Target && j.Count>0) &&
+            (jobs.Length==1 || (!jobs[0].Patterns && jobs[1].Patterns)) && !jobs[0].Target.OverLimit,
+            "Nie można wysłać tej biblioteki.");
+        ct.ThrowIfCancellationRequested();
+        int channel=Protocol.Channel(io,ct);
+        var target=jobs[0].Target;
+        var writes=new List<(Upload Job,int Index)>();
+        int start=0;
+        // Sprawdź również ostatni pattern, zanim pierwszy sampel trafi do instrumentu.
+        foreach(var job in jobs){
+            var indices=job.Prepare(io,channel,changes,report,start,ct);
+            foreach(int i in indices)writes.Add((job,i));
+            if(!job.Patterns)start=40;
         }
+        int total=jobs.Sum(job=>job.Count),done=total-writes.Count;
+        foreach(var (job,i) in writes){
+            ct.ThrowIfCancellationRequested();
+            report(new(start+(215-start)*done/total,"WYSYŁAM",job.Item(i)+"   •   Esc zatrzyma po tej pozycji",target.Used,target.Size));
+            job.WriteVerified(io,channel,i);
+            done++;
+        }
+        return channel;
     }
 }
 
 sealed partial class MidiSession {
-    internal void Send(Upload job,DeviceChanges changes,Func<IReceiver> open,Action<Report> report,CancellationToken ct){
+    internal void Send(Upload[] jobs,DeviceChanges changes,Func<IReceiver> open,Action<Report> report,CancellationToken ct){
         try{
             ct.ThrowIfCancellationRequested();
             port??=open();
             if(port is not IWriter io)throw new IOException("Moduł MIDI nie obsługuje zapisu.");
-            job.Run(io,changes,report,ct);
-            if(job.Memory!=null && !ct.IsCancellationRequested){
-                try{job.Memory=job.Memory with{Sectors=Protocol.ReadSpace(io,job.Channel,ct)};}
+            int channel=Upload.Run(jobs,io,changes,report,ct);
+            if(jobs[0].Memory is {} memory && !ct.IsCancellationRequested){
+                try{jobs[0].Memory=memory with{Sectors=Protocol.ReadSpace(io,channel,ct)};}
                 catch(Exception e) when(e is IOException or InvalidDataException or TimeoutException or OperationCanceledException){Disconnect();}
             }
         }catch{

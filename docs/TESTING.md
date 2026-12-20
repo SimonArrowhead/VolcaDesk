@@ -10,12 +10,12 @@ To investigate a suspicious sample, keep the original library and listen to the 
 
 With 0.2.61, disconnecting the USB cable and plugging into a different port brought the connection status back. The next download completed without restarting the app. In another session with 0.2.62, a stalled read succeeded after a confirmed shared hub restart. I haven't isolated the cause of the stall. The earlier hub prompt in 0.2.63 and 0.2.64 was tested with simulated devices.
 
-## Offline tests for 0.2.64
+## Offline tests for 0.2.65
 
 - [Library and pattern undo](../tests/LibraryUndoTests.cs) covers group deletion, restoring a trimmed sound and its edit history, renaming, moving across slot 199, pattern edits between moves, shortcuts in all seven windows and clearing history on download.
 - [Multi-selection](../tests/MultiSelectionTests.cs) covers batch placement, overwriting and skipping occupied slots, folder order, moving groups, independent undo, a simulated Recycle Bin, cancellation and WAV exports. A separate Windows test moved two of three generated WAVs to the actual Recycle Bin and restored both with Ctrl+Z. All three files matched their original bytes.
 - [Pattern and track groups](../tests/PatternSelectionTests.cs) covers range selection, moving tracks with automation, editing hits and levels, clearing rows and restoring a group with one undo.
-- [Writing to the instrument](../tests/UploadTests.cs) uses a simulated Volca. Tests check the outgoing commands, confirmation prompts, separate sample and pattern transfers, memory limits, interrupted transfers and readback mismatches.
+- [Writing to the instrument](../tests/UploadTests.cs) uses a simulated Volca. Tests cover separate and combined transfers, memory limits, the native confirmation dialog and slots marked for clearing. With **Send all**, a conflict in a pattern stopped the transfer before the first sample write. A sample readback mismatch prevented the pattern writes. When the simulated device rejected the last of three changes, retrying sent only that last pattern. Esc let the current sample finish and left the patterns pending.
 - [USB recovery](../tests/RecoveryTests.cs) uses simulated devices and failures. It checks port changes, a stalled MIDI start, retrying without a reset, and confirmation before restarting a shared hub. The tests do not restart real USB hardware.
 - Earlier builds also ran file round trips on copies of seven local reference libraries. Their source files and test copies had unchanged SHA-256 checksums after the run. The recordings are private and are unnecessary for the default tests.
 - A separate installer test exercised all five languages, automatic selection, reinstallation and removal. See [build instructions](BUILD.md).

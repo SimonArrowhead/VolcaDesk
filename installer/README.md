@@ -3,8 +3,8 @@
 Download `SHA256SUMS.txt` from the trusted release alongside the installer or portable ZIP. Before running or extracting anything, run the matching command in PowerShell in your download folder. Substitute your release version.
 
 ```powershell
-Get-FileHash .\VolcaDesk-0.2.64-beta-win-x64-Setup.exe -Algorithm SHA256
-Get-FileHash .\VolcaDesk-0.2.64-beta-win-x64-Portable.zip -Algorithm SHA256
+Get-FileHash .\VolcaDesk-0.2.65-beta-win-x64-Setup.exe -Algorithm SHA256
+Get-FileHash .\VolcaDesk-0.2.65-beta-win-x64-Portable.zip -Algorithm SHA256
 ```
 
 Compare the entire hash with the line for that filename. Letter case does not matter. If the values differ, stop and check the version and download source. `MD5SUMS.txt` is available for compatibility with older tools. Prefer [SHA-256](https://learn.microsoft.com/powershell/module/microsoft.powershell.utility/get-filehash) for verification. A checksum alone cannot authenticate the publisher or audit the source.
@@ -15,7 +15,7 @@ Keep the downloaded checksums outside the build folder. Start from the exact rel
 
 ```powershell
 .\installer\Build.ps1 -Portable
-Compare-Object (Get-Content "$HOME\Downloads\SHA256SUMS.txt") (Get-Content ".\build\0.2.64\SHA256SUMS.txt")
+Compare-Object (Get-Content "$HOME\Downloads\SHA256SUMS.txt") (Get-Content ".\build\0.2.65\SHA256SUMS.txt")
 ```
 
 Adjust both paths as needed. If the command succeeds with no output, both lists match. With Git Bash, you can also copy the trusted manifests next to your locally built packages under different names and run `sha256sum --check published-SHA256SUMS.txt` or `md5sum --check published-MD5SUMS.txt`. Checking a local build against its own generated list only checks for changes since packaging.

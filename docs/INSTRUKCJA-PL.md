@@ -1,10 +1,10 @@
-# VolcaDesk 0.2.64 beta | volca sample 2
+# VolcaDesk 0.2.65 beta | volca sample 2
 
-Edytor sampli i patternów oraz odbiornik biblioteki przez USB dla Windows. Odczytuje 200 slotów i 16 zapisanych patternów. Tworzy i aktualizuje plik .vlcspllib. Eksperymentalna wysyłka zapisuje zmienione sample i patterny w pamięci Volki po osobnym potwierdzeniu każdego zakresu.
+Edytor sampli i patternów oraz odbiornik biblioteki przez USB dla Windows. Odczytuje 200 slotów i 16 zapisanych patternów. Tworzy i aktualizuje plik .vlcspllib. Eksperymentalna wysyłka pozwala zapisać zmienione sample i patterny w pamięci Volki razem lub osobno.
 
 ## Instalacja na Windows x64
 
-1. Zapisz pracę i zamknij poprzednią wersję VolcaDesk. Uruchom `VolcaDesk-0.2.64-beta-win-x64-Setup.exe`. To wersja beta bez podpisu cyfrowego.
+1. Zapisz pracę i zamknij poprzednią wersję VolcaDesk. Uruchom `VolcaDesk-0.2.65-beta-win-x64-Setup.exe`. To wersja beta bez podpisu cyfrowego.
 2. Instalator podpowiada język interfejsu Windows. Możesz wybrać inny język przed rozpoczęciem instalacji. Przy braku dopasowania domyślny jest angielski.
 3. Potwierdź folder i wybierz, czy chcesz skrót na pulpicie. Aplikację znajdziesz też w menu Start.
 
@@ -17,8 +17,8 @@ Przy pierwszym uruchomieniu program używa języka wybranego w instalatorze. Wer
 Przed uruchomieniem instalatora lub rozpakowaniem ZIP-a porównaj jego sumę z wierszem o tej samej nazwie w `SHA256SUMS.txt` z zaufanego wydania. W PowerShell w folderze pobranych plików wykonaj polecenie dla wybranej paczki.
 
 ```powershell
-Get-FileHash .\VolcaDesk-0.2.64-beta-win-x64-Setup.exe -Algorithm SHA256
-Get-FileHash .\VolcaDesk-0.2.64-beta-win-x64-Portable.zip -Algorithm SHA256
+Get-FileHash .\VolcaDesk-0.2.65-beta-win-x64-Setup.exe -Algorithm SHA256
+Get-FileHash .\VolcaDesk-0.2.65-beta-win-x64-Portable.zip -Algorithm SHA256
 ```
 
 Wielkość liter w wyniku nie ma znaczenia. Jeśli wartości są różne, wstrzymaj uruchomienie i sprawdź wersję oraz źródło pliku. Dla zgodności ze starszymi narzędziami dołączamy też `MD5SUMS.txt`. W poleceniu można wtedy zastąpić `SHA256` przez `MD5`. Samo porównanie sum nie potwierdza tożsamości autora ani bezpieczeństwa kodu. [Dokumentacja Get-FileHash](https://learn.microsoft.com/powershell/module/microsoft.powershell.utility/get-filehash).
@@ -56,7 +56,7 @@ Kliknij prawym przyciskiem docelowy pattern i wybierz **Importuj pattern… (bet
 3. Po lewej przypisz partie MIDI do maksymalnie 10 tracków Volki. Każda kombinacja ścieżki, kanału i numeru nuty tworzy oddzielną partię. Wybór zajętej partii zamienia przypisania między wierszami. Znak **—** wyłącza wiersz. Pośrodku widać wynik dla każdego tracku. Przed importem sprawdź liczbę pominiętych uderzeń i nut przesuniętych na siatkę. Kilka uderzeń tej samej partii na jednym kroku daje jedno uderzenie. Zmiany wymagające uproszczenia rytmu trzeba potwierdzić.
 4. Po prawej sprawdź proponowane sample z docelowego patternu. MIDI nie zawiera nagrań. Wybierz zajęty slot albo **+ Plik…**. Jeśli nagranie wymaga konwersji, potwierdź przygotowanie kopii mono PCM 16 bit, 31 250 Hz. Konwersja korzysta z FFmpeg i ffprobe. Plik na dysku pozostaje bez zmian.
 5. Sprawdź wielkość całej biblioteki po konwersji. Ten sam plik przypisany kilka razy zajmuje jeden slot. Na nowe nagrania program przeznacza wyłącznie puste sloty bez uderzeń w zapisanych patternach. Nadmiar ponad 8,125 MB lub brak dostępnych slotów blokuje zatwierdzenie. Możesz skrócić plik w Waveform albo wskazać sampel z biblioteki.
-6. **Zastąp pattern** zastępuje wszystkie 10 tracków wraz z ich ustawieniami w wybranym patternie i zachowuje jego nazwę. **Ctrl+Z** w edytorze przywraca poprzedni pattern. Dodane sample pozostają w Bibliotece. **Ctrl+S** zapisuje bibliotekę lokalnie. Jeśli chcesz przenieść całość na Volkę, wyślij osobno sample i patterny.
+6. **Zastąp pattern** zastępuje wszystkie 10 tracków wraz z ich ustawieniami w wybranym patternie i zachowuje jego nazwę. **Ctrl+Z** w edytorze przywraca poprzedni pattern. Dodane sample pozostają w Bibliotece. **Ctrl+S** zapisuje bibliotekę lokalnie. Jeśli po imporcie masz zmiany w obu grupach, w Bibliotece wybierz **Wyślij do Volki → Wyślij wszystko**.
 
 Funkcja beta przenosi rytm. Pomija tempo, dynamikę, długości nut, automatykę, wtyczki oraz brzmienia instrumentów z projektu. Do pierwszych prób najlepiej użyć krótkiej partii perkusyjnej. Czytnik przyjmuje do 8 MB danych MIDI, 512 ścieżek pliku, 100 000 uderzeń, 4096 niepustych fragmentów i 512 partii na fragment. Te ograniczenia dotyczą odczytu pliku na komputerze.
 
@@ -144,7 +144,7 @@ Gwiazdka przy slocie lub patternie oznacza różnicę względem ostatniego odczy
 
 1. Zatrzymaj sekwencer. Kliknij **Wyślij do Volki** w Bibliotece. Przycisk działa także po zmianie samego patternu. Pozostaje szary, gdy nie ma zmian względem Volki, trwa inna operacja lub biblioteka przekracza limit.
 2. Przeczytaj numery pozycji w oknie potwierdzenia. Wysyłka obejmuje wszystkie zmienione pozycje z wybranej listy. Osobno zaznaczone są te, które zostaną wyczyszczone. **Delete** w lewej kolumnie czyści wybrane patterny, a w prawej wyłącznie zaznaczone tracki. Zmienia bibliotekę w pamięci komputera. Dopiero wysłanie patternów zmienia zawartość instrumentu.
-3. Jeśli zmieniły się zarówno sample, jak i patterny, wybierz **Wyślij sample**, a następnie ponownie kliknij **Wyślij do Volki**, żeby zatwierdzić patterny. Możesz też od razu wybrać **Wyślij patterny**. Do czasu wysłania sampli patterny mogą brzmieć inaczej. Przy bibliotece utworzonej od zera VolcaDesk uwzględnia pozostałe nagrania na Volce i zastępuje tylko wskazane sloty.
+3. Jeśli zmieniły się zarówno sample, jak i patterny, wybierz **Wyślij wszystko**, żeby zatwierdzić obie listy razem. VolcaDesk najpierw sprawdzi wszystkie wymienione pozycje, potem zapisze sample, a na końcu patterny. Pozostałe pozycje w pamięci Volki pozostaną bez zmian. Możesz też wybrać **Wyślij sample** lub **Wyślij patterny**. Do czasu wysłania sampli patterny mogą brzmieć inaczej.
 4. Nie wyłączaj zasilania ani USB w trakcie zapisu. Esc zatrzymuje wysyłkę po bieżącej pozycji. Program sprawdza odpowiedź Volki i ponownie odczytuje każdą zapisaną pozycję. Przy błędzie zatrzymuje się i zachowuje lokalną bibliotekę. Wcześniejsze zapisy pozostają w Volce. Jeśli po pobraniu wskazana pozycja zmieniła się na instrumencie, zapisz zmiany lokalnie i pobierz bibliotekę ponownie.
 
 ## Paski zajętości

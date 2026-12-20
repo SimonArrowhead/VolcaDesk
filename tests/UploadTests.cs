@@ -131,8 +131,106 @@ static partial class Tests {
         Console.WriteLine("OK library button after pattern edit, undo, cancel, pattern-only, mixed groups, sample-only and readback");
     }
 
+    static void SendAllTests(){
+        using var io=Example();
+        var wire=new RecordingVolca(io);
+        using var form=new Desk{OpenPort=_=>wire,OpenAudio=()=>new OutputStub(),ProbeUsb=(_,_)=>null};
+        form.Show();Application.DoEvents();
+        void Wait(Task task){Until(()=>task.IsCompleted);task.GetAwaiter().GetResult();}
+        Wait(form.Transfer());
+        var samples=form.Workspace.Samples;
+        var patterns=form.Workspace.Patterns;
+        int questions=0,errors=0;
+        const string all="Wyślij wszystko",single="Wyślij do Volki";
+        string choice="Anuluj",notice="";
+        bool native=false;
+        form.ShowPrompt=page=>{
+            notice=page.Text??"";
+            if(page.Buttons.Count==1){errors++;return page.Buttons[0];}
+            questions++;
+            Library.Check(page.DefaultButton?.Text=="Anuluj","Domyślnie anuluj wysyłkę");
+            if(page.Heading=="Co zapisać w Volce?")
+                Library.Check(page.Buttons.Select(b=>b.Text).SequenceEqual(["Wyślij sample","Wyślij patterny",all,"Anuluj"]),
+                    "Cztery wybory dla dwóch grup");
+            else Library.Check(page.Buttons.All(b=>b.Text!=all),"Dodatkowy wybór tylko przy obu grupach");
+            var answer=page.Buttons.Single(b=>b.Text==choice);
+            if(!native)return answer;
+            page.Created+=(_,_)=>form.BeginInvoke(()=>answer.PerformClick());
+            return TaskDialog.ShowDialog(form,page);
+        };
+        void Send(string option){
+            choice=option;
+            Wait(form.SendChanges());
+        }
+        form.SetName(false,5,"Snare A");form.SetName(true,8,"Beat A");
+        int identities=io.identifications;
+        Send("Anuluj");
+        Library.Check(io.identifications==identities && wire.Messages.Count==0 && notice.Contains("005") &&
+            notice.Contains("09") && notice.Contains(all),"Anulowanie przed MIDI i numery obu grup");
+        // Konflikt w ostatniej pozycji nie może dopuścić do nadpisania sampla.
+        var original=io.source.Patterns[8];
+        io.source.Patterns[8]=original.ToArray();
+        io.source.Patterns[8][16]=(byte)'Z';
+        Send(all);
+        Library.Check(errors==1 && notice.Contains("Pattern 09") && wire.Messages.Count==0 &&
+            form.CanSend(false) && form.CanSend(true),"Konflikt patternu wykryty przed wysłaniem sampla");
+        io.source.Patterns[8]=original;
+        identities=io.identifications;
+        int before=questions;
+        choice=all;native=true;
+        samples.Mouse(-100,-15);Until(()=>!form.Sending);
+        native=false;
+        Library.Check(questions==before+1 && io.identifications==identities+1 &&
+            wire.Messages.SequenceEqual(new[]{(0x4e,5),(0x4f,5),(0x4d,8)}) &&
+            form.Status=="WYSŁANO ZMIANY" && form.Detail.Contains("2 z 2") && form.TransferStep==216 &&
+            !samples.SendEnabled && !form.Changes.Any && io.source.Slots[5].Name=="Snare A" &&
+            io.source.PatternName(8)=="Beat A","Jeden natywny monit, jedna sesja i potwierdzone obie grupy");
+
+        form.SetName(false,1,"Hit");form.SetName(true,1,"Verse A");form.SetName(true,7,"Verse B");
+        wire.RejectAt=wire.Messages.Count+4;
+        Send(all);
+        Library.Check(errors==2 && notice.Contains("Pattern 08") && form.Detail.Contains("2 z 3") &&
+            !form.CanSend(false) && form.Changes.Indices(true).SequenceEqual([7]) && form.TransferStep==144,
+            "Po odmowie drugiego patternu pozostaje tylko jego gwiazdka");
+        int written=wire.Messages.Count;
+        wire.RejectAt=-1;Send(single);
+        Library.Check(!form.Changes.Any && wire.Messages.Count==written+1 && wire.Messages[^1]==(0x4d,7),
+            "Ponowienie nie wysyła zatwierdzonej grupy");
+
+        form.SetName(false,4,"Hat A");form.SetName(true,2,"Beat B");
+        using var sent=new ManualResetEventSlim();
+        using var resume=new ManualResetEventSlim();
+        wire.OnWritten=()=>{sent.Set();resume.Wait(4000);};
+        choice=all;
+        var interrupted=form.SendChanges();
+        Until(()=>sent.IsSet);form.Press(Keys.Escape);resume.Set();Wait(interrupted);
+        wire.OnWritten=null;
+        Library.Check(form.Status=="PRZERWANO" && wire.Messages[^1]==(0x4f,4) && !form.CanSend(false) &&
+            form.CanSend(true) && form.TransferStep==108,"Esc dokończył sampel i wstrzymał patterny");
+        form.SetName(false,3,"Hat B");
+        wire.CorruptAt=wire.Messages.Count+2;
+        Send(all);
+        Library.Check(errors==3 && form.CanSend(false) && form.CanSend(true) && wire.Messages[^1]==(0x4f,3) &&
+            notice.Contains("Slot 003") && notice.Contains("różnią"),"Brak wysyłki patternów po błędnej weryfikacji PCM");
+        wire.CorruptAt=-1;
+        io.source.Slots[3]=form.PendingBank!.Slots[3];
+        written=wire.Messages.Count;
+        Send(all);
+        Library.Check(!form.Changes.Any && wire.Messages.Count==written+1 && wire.Messages[^1]==(0x4d,2),
+            "Zgodny przy ponowieniu sampel nie jest nadpisywany ponownie");
+        choice="Usuń z biblioteki";
+        form.DeleteSlot(199);patterns.SelectPattern(0);patterns.Press(Keys.Delete);
+        Send(all);
+        Library.Check(notice.Contains("199") && notice.Contains("01") && notice.Split("do wyczyszczenia").Length==3 &&
+            wire.Messages[^2]==(0x4e,199) && wire.Messages[^1]==(0x4d,0) && !form.Changes.Any,
+            "Wspólny monit wymienia oba usunięcia");
+        form.MarkSaved();form.Close();Until(()=>form.IsDisposed);
+        Console.WriteLine("OK Send all, native dialog, one session, preflight, samples before patterns, partial failure, Esc, retry, clear");
+    }
+
     static void UploadTests(string? preview){
         LibrarySendTests(preview);
+        SendAllTests();
         using var io=Example();
         var wire=new RecordingVolca(io);
         var guard=new PortHost.WriteFilter();
@@ -160,11 +258,11 @@ static partial class Tests {
             var changes=new DeviceChanges();changes.Reset(empty,true);
             var tooBig=empty.Changed(20,new Slot("test",1000,16384,new byte[DiskClip.Limit]));
             var local=new RecordingVolca(clone);
-            try{new Upload(tooBig,false,[20]).Run(local,changes,_=>{},default);throw new Exception("Zignorowano pozostałe sample na Volce");}
+            try{Upload.Run([new(tooBig,false,[20])],local,changes,_=>{},default);throw new Exception("Zignorowano pozostałe sample na Volce");}
             catch(InvalidDataException){}
             Library.Check(local.Messages.Count==0,"Nadpisanie dodatkowych slotów z nowego banku");
             var small=empty.Changed(20,item);
-            new Upload(small,false,[20]).Run(local,changes,_=>{},default);
+            Upload.Run([new(small,false,[20])],local,changes,_=>{},default);
             Library.Check(local.Messages.SequenceEqual(new[]{(0x4e,20),(0x4f,20)}) && clone.source.Slots[0].Pcm.Length>0,
                 "Nowy bank ma zachować pozostałe pozycje");
         }
