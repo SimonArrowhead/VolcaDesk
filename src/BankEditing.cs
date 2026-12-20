@@ -87,6 +87,14 @@ sealed partial class Desk {
         ReplaceSlots(next,targets);
     }
     internal void SwapSlots(int from,int to)=>MoveSlots([from],to);
+    internal void ShiftSlots(int[] sources,int focus,int direction){
+        if(!CanOrganize || Audio.Scrubbing || pending is not {} bank)return;
+        var swaps=ListSelection.ShiftPairs(sources,direction,bank.Slots.Count);
+        if(swaps.Length==0)return;
+        if(!sources.Contains(focus))focus=direction>0?sources[^1]:sources[0];
+        RememberLibrary(new MoveStep(sources,swaps,focus));
+        ReorderSlots(bank,sources.Select(i=>i+direction).ToArray(),swaps,focus+direction);
+    }
     internal void MoveSlots(int[] sources,int start){
         if(!CanOrganize || pending is not {} bank || start is <0 or >=200 || sources.Length==0 ||
             sources.Any(i=>i is <0 or >=200 || bank.Slots[i].Pcm.Length==0))return;
@@ -101,10 +109,10 @@ sealed partial class Desk {
             (order[from],order[to])=(order[to],order[from]);
         }
         if(swaps.Count==0)return;
-        RememberLibrary(new MoveStep(sources.ToArray(),swaps.ToArray()));
+        RememberLibrary(new MoveStep(sources.ToArray(),swaps.ToArray(),Workspace.Samples.Selection));
         ReorderSlots(bank,targets,swaps);
     }
-    void ReorderSlots(Library bank,int[] targets,IEnumerable<(int From,int To)> swaps){
+    void ReorderSlots(Library bank,int[] targets,IEnumerable<(int From,int To)> swaps,int focus=-1){
         var next=bank.CopyForSlots();
         int[] order=Enumerable.Range(0,200).ToArray();
         foreach(var (from,to) in swaps){
@@ -121,15 +129,15 @@ sealed partial class Desk {
             for(int j=0;j<history.Count;j++)
                 history[j]=history[j] with{Data=Library.RemapSlots(history[j].Data,positions)};
         }
-        ApplySlots(next,targets);
+        ApplySlots(next,targets,focus);
     }
     void ReplaceSlots(Library next,int[] targets){
         RememberSlots(targets);
         foreach(int i in targets)Workspace.Wave.UpdateSlots(next,i,-1);
         ApplySlots(next,targets);
     }
-    void ApplySlots(Library next,int[] targets){
-        int target=targets[0];
+    void ApplySlots(Library next,int[] targets,int focus=-1){
+        int target=targets.Contains(focus) && next.Slots[focus].Pcm.Length>0?focus:targets[0];
         StopAudio();UseBank();
         pending=next;currentCopy=null;RefreshChanges();
         Workspace.Samples.UpdateBank(next);

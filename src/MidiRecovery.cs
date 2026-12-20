@@ -23,7 +23,7 @@ sealed partial class Desk {
     internal Func<UsbNode?,bool,UsbView?> ProbeUsb=UsbTopology.Scan;
     internal Func<string,Task<int>> RestartDevice=DeviceRestart.Run;
     internal Func<UsbHub,HubUsage> ReadMidiClients=HubUsage.ReadMidi,ReadAudioClients=HubUsage.ReadAudio;
-    enum RecoveryStep { None,Midi,Device,Hub }
+    enum RecoveryStep { None,Midi,Device,Hub,Stalled }
     RecoveryStep nextRecovery;
     UsbNode? transferDevice;
     internal int CheckIntervalMs=400,CheckCount=12,RestartLimitMs=5000,RepairLimitMs=12000;
@@ -45,38 +45,68 @@ sealed partial class Desk {
         return false;
     }
 
-    async void Scan(){
-        if(scanning || Recovering || ClosedForRecovery)return;
+    bool rescan;
+    int usbRevision;
+    async void Scan(bool urgent=false){
+        if(Recovering || ClosedForRecovery)return;
+        if(scanning){rescan|=urgent;return;}
         scanning=true;
         try{
-            var last=lastVolca;
-            var view=await Task.Run(()=>ProbeUsb(last,false));
-            if(!Recovering && !ClosedForRecovery && last==lastVolca)Observe(view);
+            do{
+                rescan=false;
+                int revision=usbRevision;
+                var last=lastVolca;
+                var view=await Task.Run(()=>ProbeUsb(last,false));
+                if(Recovering || ClosedForRecovery)return;
+                // W międzyczasie odbiór lub odzyskiwanie mogły już potwierdzić inny port.
+                if(revision==usbRevision && last==lastVolca)Observe(view);
+            }while(rescan);
         }catch(Exception ex) when(ex is Win32Exception or EntryPointNotFoundException){
             if(!ClosedForRecovery)Log("Nie można sprawdzić USB.");
         }finally{scanning=false;}
     }
-    internal void Observe(UsbView? view){
-        var device=view?.Device;
-        bool? now=view==null?null:device?.Volca==true || view.Multiple;
-        bool replaced=device is {Volca:true} && lastVolca!=null && device.Reappeared(lastVolca);
-        if(view?.Multiple==true)lastVolca=null;
-        if(device is {Volca:true}){
+    internal void Observe(UsbView? view,bool preparing=false){
+        // Brak wyniku z Windows to nie potwierdzenie odłączenia.
+        if(view==null)return;
+        usbRevision++;
+        var device=view.Device;
+        bool now=!view.Multiple && device is {Volca:true,Healthy:true};
+        bool replaced=now && lastVolca!=null && device!.Reappeared(lastVolca);
+        bool changed=usb!=now || multipleVolcas!=view.Multiple || replaced;
+        bool wasConnected=usb??(session.IsOpen && pending!=null);
+        bool returning=now && (sawVolca || usb==false) && changed;
+        multipleVolcas=view.Multiple;
+        if(view.Multiple)lastVolca=null;
+        if(now){
+            sawVolca=true;
             lastVolca=device;
+            notifiedFault=null;
             if(Busy)transferDevice??=device;
         }
-        if(scanned && (now==false && usb!=false || replaced)){
-            UsbDisconnected();
-            if(replaced)Log($"Ponownie wykryto port USB {device!.Port}. Otworzę MIDI od nowa.");
-        }
-        if(!scanned || usb!=now){
-            scanned=true;
-            usb=now;Log(now switch{true=>"Wykryto volca sample 2 na USB",false=>"Nie wykryto urządzenia na USB",_=>"Stan USB niedostępny"});
-            if(!Busy && info.Operation=="GOTOWY")info=info with{Detail=now==true?"▼  Pobierz bibliotekę  (Ctrl+D)":"Podłącz Volkę przez USB."};
+        usb=now;
+        if(changed){
+            // Odejście oraz powrót widoczne w dwóch skanach zamykają sesję tylko raz.
+            // Przy szybkim przepięciu bez pustego skanu rozstrzygają port i czas pojawienia.
+            if(!preparing && wasConnected && (!now || replaced))UsbDisconnected();
+            Log(view.Multiple?"Wykryto kilka urządzeń Volca":now?
+                $"Wykryto volca sample 2 na USB, port {device!.Port}.":sawVolca?"Utracono połączenie USB.":"Nie wykryto urządzenia na USB");
+            if(!InProgress && !RestartPending){
+                if(view.Multiple){
+                    error=true;
+                    Restore("KILKA URZĄDZEŃ","Podłącz tylko jedną Volkę.");
+                }else if(!now && sawVolca && !view.KnownFault){
+                    error=true;
+                    Restore(LostConnection,"Podłącz Volkę ponownie.");
+                }else if(now && (returning || info.Operation is "GOTOWY" or "BRAK USB" or "BŁĄD USB 43" or "KILKA URZĄDZEŃ")){
+                    error=retryPending=false;
+                    UpdateInfo(info with{Operation=pending==null?"GOTOWY":"VOLCA PODŁĄCZONA",
+                        Detail=pending==null?"▼  Pobierz bibliotekę  (Ctrl+D)":"Biblioteka na komputerze bez zmian."});
+                }
+            }
+            Workspace.RefreshReceiveButtons();
             Invalidate();
         }
-        if(device is {Volca:true,Healthy:true})notifiedFault=null;
-        if(view?.KnownFault==true && device!=notifiedFault && !Recovering && !Busy){
+        if(view.KnownFault && device!=notifiedFault && !InProgress){
             notifiedFault=device;
             error=retryPending=true;
             Restore("BŁĄD USB 43",$"Windows zgłasza błąd portu {device!.Port}.");
@@ -91,12 +121,13 @@ sealed partial class Desk {
         _=>"Nie udało się ustalić sposobu zasilania gniazd. Przepięcie samego przewodu Volki ogranicza przerwę do jednego urządzenia."
     };
     enum Decision { Cancel,Retry,Hub }
-    Decision ConfirmHub(UsbView view,HubUsage clients){
+    Decision ConfirmHub(UsbView view,HubUsage clients,bool stalled){
         var hub=view.Hub!;
         var retry=new TaskDialogButton(T("Spróbuj ponownie"));
         var reset=new TaskDialogButton(T("Restartuj cały hub"));
         var cancel=TaskDialogButton.Cancel;
-        string reason=view.Device!.Volca?T("Samo odświeżenie Volki nie przywróciło połączenia."):
+        string reason=stalled && view.Device!.Volca?T("Windows nie zakończył otwierania MIDI. Możesz ponowić próbę lub zrestartować wspólny hub."):
+            view.Device!.Volca?T("Samo odświeżenie Volki nie przywróciło połączenia."):
             $"{T("Windows zgłasza kod 43 na ostatnim porcie Volki")} ({view.Device.Port}). {T("Sprawdź, czy nadal jest tam Volka.")}";
         var choice=ShowPrompt(new TaskDialogPage{
             Caption="VolcaDesk • Hub USB",Heading=T("Rozłączyć także inne urządzenia USB?"),
@@ -138,6 +169,7 @@ sealed partial class Desk {
             await TransferCore(RecoveryStep.Device,target,true);
             return;
         }
+        bool stalled=next==RecoveryStep.Stalled;
         using var cancel=new CancellationTokenSource();
         using var limit=CancellationTokenSource.CreateLinkedTokenSource(cancel.Token);
         limit.CancelAfter(RepairLimitMs);
@@ -148,6 +180,7 @@ sealed partial class Desk {
             var view=await Inspect(false,ct);
             if(ClosedForRecovery)return;
             if(!SameTarget(target,view)){
+                if(stalled)return;
                 RecoveryError(view?.Multiple==true?"Podłącz tylko jedną Volkę.":"Sprawdź USB Volki i ponów pobieranie.");
                 return;
             }
@@ -165,27 +198,30 @@ sealed partial class Desk {
                 view=await Inspect(true,ct);
                 if(ClosedForRecovery)return;
                 if(!SameTarget(target,view) || view!.Target(true) is not string hubId){
+                    if(stalled)return;
                     RecoveryError("Nie potwierdzono huba Volki. Sprawdź USB.");
                     return;
                 }
                 var hub=view.Hub!;
                 bool others=hub.HasOthers(view.Device!);
+                // Sam timeout nie może automatycznie rozłączyć USB.
+                if(stalled && !others)return;
                 var choice=Decision.Hub;
                 if(others){
                     var users=await HubClients(hub).WaitAsync(ct);
                     if(ClosedForRecovery)return;
                     ct.ThrowIfCancellationRequested();
                     limit.CancelAfter(Timeout.Infinite);
-                    choice=ConfirmHub(view,users);
+                    choice=ConfirmHub(view,users,stalled);
                     limit.CancelAfter(RepairLimitMs);
                     ct.ThrowIfCancellationRequested();
                 }
                 if(choice==Decision.Retry)resume=RecoveryStep.None;
                 else if(choice==Decision.Hub){
                     Log(others?"Potwierdzono restart wspólnego huba.":"Na hubie jest tylko Volka. Odświeżam hub.");
-                    var result=await Restart(view,true,hubId,ct);
+                    var result=await Restart(view,true,hubId,ct,stalled);
                     if(result.Ready)resume=RecoveryStep.None;
-                }else RecoveryError("Anulowano restart huba.");
+                }else if(!stalled)RecoveryError("Anulowano restart huba.");
             }
         }catch(OperationCanceledException) when(ct.IsCancellationRequested){
             if(!ClosedForRecovery){
@@ -220,7 +256,7 @@ sealed partial class Desk {
         else Log(message);
         Invalidate();
     }
-    async Task<(bool Ready,UsbView? Fault)> Restart(UsbView view,bool hub,string id,CancellationToken ct){
+    async Task<(bool Ready,UsbView? Fault)> Restart(UsbView view,bool hub,string id,CancellationToken ct,bool stalled=false){
         StopAudio();preview=false;
         Restore(hub?"RESTART HUBA":"RESTART VOLKI","Zwalniam połączenie VolcaDesk…");
         var device=view.Device!;
@@ -237,7 +273,7 @@ sealed partial class Desk {
             return default;
         }
         // Drugie okno mogło przejąć MIDI podczas oczekiwania na zgodę.
-        if(OldWorkerRunning() || midiGate.CurrentCount==0){
+        if(midiGate.CurrentCount==0 || OldWorkerRunning() && !(stalled && hub && openingAttempt.OnlyTerminating())){
             RecoveryError("Windows nadal zajmuje MIDI. Ponów po zwolnieniu portu.");
             return default;
         }

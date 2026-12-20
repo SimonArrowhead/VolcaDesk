@@ -1,4 +1,3 @@
-using Microsoft.VisualBasic.FileIO;
 namespace VolcaDesk;
 
 sealed partial class ExplorerWindow {
@@ -70,11 +69,32 @@ sealed partial class Desk {
     }
 
     // Osobna operacja dyskowa. Usuwanie slotów nigdy tu nie trafia.
-    internal Action<string> RecycleFile=path=>FileSystem.DeleteFile(path,UIOption.OnlyErrorDialogs,
-        RecycleOption.SendToRecycleBin,UICancelOption.ThrowException);
+    internal Func<string,Action> RecycleFile=RecycleBin.Delete;
+
+    internal bool RestoreFiles(Queue<ExplorerWindow.RemovedFile> pending){
+        if(!CanOrganize)return false;
+        // Sprawdź całą grupę przed pierwszym przeniesieniem. Przy błędzie zachowaj resztę do ponowienia.
+        foreach(var file in pending){
+            if(!Path.Exists(file.Entry.Path))continue;
+            AudioNotice("Nie można przywrócić plików",T("Nazwa jest zajęta. Zmień ją i ponownie naciśnij Ctrl+Z.")+"\n"+file.Entry.Path);
+            return false;
+        }
+        WritingAudio=true;
+        try{
+            while(pending.TryPeek(out var file)){
+                file.Restore();
+                pending.Dequeue();
+            }
+            return true;
+        }catch(Exception e){
+            AudioNotice("Nie można przywrócić plików",T("Sprawdź Kosz i spróbuj ponownie.")+"\n"+
+                pending.Peek().Entry.Path+"\n"+e.Message);
+            return false;
+        }finally{WritingAudio=false;}
+    }
 
     internal void DeleteFiles(ExplorerWindow.AudioEntry[] files){
-        if(!CanOrganize || files.Length==0)return;
+        if(!CanOrganize || files.Length==0 || Audio.Scrubbing)return;
         var explorer=Workspace.Explorer;
         var recycle=new TaskDialogButton(T("Przenieś do Kosza"));
         var cancel=new TaskDialogButton(T("Anuluj"));
@@ -85,29 +105,34 @@ sealed partial class Desk {
             Caption="VolcaDesk",Heading=$"{T("Usunąć pliki z dysku?")}  ({files.Length})",
             Text=explorer.Folder+"\n\n"+names+"\n\n"+
                 (dirty?T("Utracisz niezapisane zmiany wybranego nagrania.")+"\n":"")+
-                T("Biblioteka pozostanie bez zmian. Jeśli Kosz jest niedostępny, usunięcie może być trwałe."),
+                T("Biblioteka pozostanie bez zmian. Ctrl+Z przywraca pliki z Kosza w tej sesji."),
             Buttons={recycle,cancel},DefaultButton=cancel,AllowCancel=true,Icon=TaskDialogIcon.Warning
-        })!=recycle)return;
+        })!=recycle || !CanOrganize)return;
         CancelOpen();
         WritingAudio=true;
-        int done=0;
+        var deleted=new List<ExplorerWindow.RemovedFile>();
         try{
-            foreach(var entry in files){
+            void CheckFile(ExplorerWindow.AudioEntry entry){
                 var info=new FileInfo(entry.Path);
                 Library.Check(info.Exists && info.Length==entry.Bytes && info.LastWriteTimeUtc==entry.Modified,
                     T("Plik zmienił się na dysku. Odśwież listę.")+" "+info.Name);
-                RecycleFile(entry.Path);
+            }
+            foreach(var entry in files)CheckFile(entry);
+            foreach(var entry in files){
+                CheckFile(entry);
+                deleted.Add(new(entry,RecycleFile(entry.Path)));
                 if(Clip!=null && entry.Path.Equals(Clip.FilePath,StringComparison.OrdinalIgnoreCase)){
                     if(Disk!=null){UseBank();preview=false;Workspace.Wave.Invalidate();}
                     Clip=null;
                 }
-                done++;
             }
         }catch(Exception e){
-            AudioNotice("Nie usunięto wszystkich plików",$"{done}/{files.Length}\n{e.Message}");
+            AudioNotice("Nie usunięto wszystkich plików",$"{deleted.Count}/{files.Length}\n{e.Message}");
         }finally{
             WritingAudio=false;
-            explorer.Browse(explorer.Folder);Invalidate();
+            explorer.RememberDeleted(deleted);
+            if(deleted.Count!=files.Length)explorer.Browse(explorer.Folder);
+            Invalidate();
         }
     }
 }

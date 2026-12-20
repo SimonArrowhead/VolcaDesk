@@ -32,7 +32,7 @@ sealed partial class MidiSession:IDisposable {
             }catch(Exception ex){
                 Disconnect();
                 ct.ThrowIfCancellationRequested();
-                if(channel>=0 || attempt>=3 || ex is not (IOException or TimeoutException))throw;
+                if(channel>=0 || attempt>=3 || ex is PortOpenTimeoutException || ex is not (IOException or TimeoutException))throw;
                 report(new(0,$"PONOWIENIE {attempt+1}/3",ex.Message,0,0));
                 if(ct.WaitHandle.WaitOne(delay*attempt))ct.ThrowIfCancellationRequested();
             }

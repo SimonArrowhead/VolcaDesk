@@ -31,15 +31,37 @@ static partial class Tests {
         wave.Change(5,range with{Start=8});
         form.SetName(false,5,"Kit A");
         var edited=Current();
-        samples.SelectSlots([5,8,10],5);
+        samples.SelectSlots([4,5,8,10],8);
+        samples.Press(Keys.Control|Keys.Down);
+        Library.Check(samples.SelectedSlots.SequenceEqual([5,6,9,11]) && samples.Selection==9 &&
+            Current().Slots[5]==edited.Slots[4] && Current().Slots[6]==edited.Slots[5] &&
+            Current().Slots[4]==edited.Slots[6] && Current().Slots[9]==edited.Slots[8] &&
+            Current().GetTrack(0,5).Slot==6 && Current().GetTrack(0,6).Slot==4 && wave.Range(6).Start==8,
+            "Ctrl+↓ zachowuje grupę, przerwy, cięcia i przypisania");
+        samples.Press(back);
+        Library.Check(Current().SameContents(edited) && samples.SelectedSlots.SequenceEqual([4,5,8,10]) &&
+            samples.Selection==8 && wave.Range(5).Start==8,"Cofnięcie przesunięcia grupy slotów");
+        samples.Press(Keys.Control|Keys.Up);
+        Library.Check(samples.SelectedSlots.SequenceEqual([3,4,7,9]) && Current().GetTrack(0,5).Slot==4 &&
+            samples.Selection==7 && wave.Range(4).Start==8,"Ctrl+↑ przenosi grupę o jeden wiersz");
+        samples.Press(back);
+        samples.Press(Keys.Control|Keys.A);
+        var edge=Current();
+        samples.Press(Keys.Control|Keys.Up);samples.Press(Keys.Control|Keys.Down);
+        Library.Check(Current()==edge && samples.SelectedSlots.Length==edge.Used,"Na krawędzi cała grupa pozostaje na miejscu");
+        samples.SelectSlots([5,8,10],8);
         samples.Press(Keys.Delete);
         Library.Check(Current().Used==original.Used-3,"Usunięcie grupy");
         samples.Press(back);
         Library.Check(Current().SameContents(edited) && samples.SelectedSlots.SequenceEqual([5,8,10]) &&
-            wave.Range(5).Start==8,"Przywrócenie grupy i cięcia");
+            wave.Range(5).Start==8 && samples.Selection==8,"Przywrócenie grupy, kursora i cięcia");
         samples.Press(back);
         Library.Check(Current().Slots[5].Name==original.Slots[5].Name && wave.Range(5).Start==8,
             "Cofnięcie nazwy usunęło też edycję fali");
+        Library.Check(form.Audio.Head.Index==8,"Po cofnięciu grupy odsłuch ma wrócić do aktywnego slotu");
+        wave.Press(back);
+        Library.Check(wave.Range(5).Start==8,"Waveform nie może cofnąć edycji innego sampla");
+        form.SelectSound(false,5);
         wave.Press(back);
         Library.Check(!form.Changes.Any && Current().SameContents(original),"Historia Waveform po przywróceniu");
         patterns.SelectPattern(0);

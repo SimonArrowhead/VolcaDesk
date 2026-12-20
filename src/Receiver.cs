@@ -3,6 +3,8 @@ namespace VolcaDesk;
 
 sealed class PortBusyException():InvalidOperationException("VolcaPort nadal działa. Sprawdź USB i inne okna.");
 
+sealed class PortOpenTimeoutException():TimeoutException("Moduł MIDI przestał odpowiadać.");
+
 sealed class Receiver:IWriter {
     readonly Process worker;
     readonly BinaryWriter send;
@@ -18,7 +20,26 @@ sealed class Receiver:IWriter {
         if(Running("VolcaDesk",Environment.ProcessId))throw new PortBusyException();
         return true;
     }
-    public Receiver(CancellationToken ct,IProgress<string>? trace=null){
+    // Tylko przy potwierdzonym restarcie huba. Przy otwieraniu kolejnej pary
+    // MIDI nigdy nie pomijaj procesu, który Windows wciąż widzi po Kill().
+    internal sealed class Opening {
+        int id;
+        long started;
+        internal void Stopping(Process p){
+            try{started=p.StartTime.Ticks;Volatile.Write(ref id,p.Id);}
+            catch(Exception e) when(e is InvalidOperationException or System.ComponentModel.Win32Exception){}
+        }
+        internal bool OnlyTerminating(){
+            int expected=Volatile.Read(ref id);
+            if(expected==0)return false;
+            var workers=Process.GetProcessesByName("VolcaPort");
+            try{
+                return workers.Length==1 && workers[0].Id==expected && workers[0].StartTime.Ticks==started && workers[0].HasExited;
+            }catch(Exception e) when(e is InvalidOperationException or System.ComponentModel.Win32Exception){return false;}
+            finally{foreach(var p in workers)p.Dispose();}
+        }
+    }
+    public Receiver(CancellationToken ct,IProgress<string>? trace=null,Opening? opening=null){
         this.trace=trace;
         ct.ThrowIfCancellationRequested();
         worker=Process.Start(new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory,"VolcaPort.exe"),"--trace"){
@@ -28,7 +49,29 @@ sealed class Receiver:IWriter {
         worker.ErrorDataReceived+=(_,e)=>{if(e.Data!=null)trace?.Report(e.Data);};
         worker.BeginErrorReadLine();
         send=new(worker.StandardInput.BaseStream);read=new(worker.StandardOutput.BaseStream);
-        try{Exchange(null,5000,ct);}catch{Dispose();throw;}
+        void StopOpening(){opening?.Stopping(worker);Stop();}
+        try{AwaitOpening(()=>ReadReply(true),StopOpening,CloseStreams,TimeSpan.FromMilliseconds(8500),ct);}
+        catch(Exception ex) when(ex is not (PortOpenTimeoutException or OperationCanceledException)){
+            // Zwykła odpowiedź z błędem pozwala zamknąć porty w module.
+            Dispose();throw;
+        }
+    }
+    // WinMM może przetrzymać uchwyt potoku po Kill(). Czekamy tylko na gotowość
+    // modułu, nigdy na zwolnienie uchwytu przez sterownik. Nie ma jeszcze SysEx.
+    internal static void AwaitOpening(Action readReady,Action stop,Action cleanup,TimeSpan timeout,CancellationToken ct){
+        var ready=Task.Run(readReady);
+        try{
+            ready.WaitAsync(timeout,ct).GetAwaiter().GetResult();
+        }catch(Exception ex) when(ex is TimeoutException or OperationCanceledException){
+            // Nie zamykaj czytnika z drugiego wątku w trakcie synchronicznego Read.
+            stop();
+            _=ready.ContinueWith(t=>{
+                _=t.Exception;
+                cleanup();
+            },CancellationToken.None,TaskContinuationOptions.None,TaskScheduler.Default);
+            if(ex is TimeoutException)throw new PortOpenTimeoutException();
+            throw;
+        }
     }
     public byte[] Query(byte[] request,int timeoutMs,CancellationToken cancel)=>Exchange(request,timeoutMs,cancel);
     public byte[] Write(byte[] data,int timeoutMs)=>Exchange(data,timeoutMs,CancellationToken.None,true);
@@ -36,7 +79,14 @@ sealed class Receiver:IWriter {
         try{if(!worker.HasExited)worker.Kill();}
         catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
     }
-    byte[] Exchange(byte[]? request,int ms,CancellationToken ct,bool write=false){
+    byte[] ReadReply(bool opening){
+        int n=read.ReadInt32();
+        if(n==-1)throw new IOException(read.ReadString());
+        if(n==-2)throw new InvalidDataException(read.ReadString());
+        Library.Check(opening?n==0:n is >0 and <=10000000,"Niepoprawny rozmiar danych MIDI.");
+        byte[] data=new byte[n];read.BaseStream.ReadExactly(data);return data;
+    }
+    byte[] Exchange(byte[] request,int ms,CancellationToken ct,bool write=false){
         ct.ThrowIfCancellationRequested();
         // Po anulowaniu daj modułowi czas na dokończenie pakietu SysEx.
         // Bez limitu duży sampel może blokować kolejną sesję przez kilka minut.
@@ -45,12 +95,8 @@ sealed class Receiver:IWriter {
         using var stop=limit.Token.Register(Stop);
         using var grace=ct.Register(()=>limit.CancelAfter(3500));
         try{
-            if(request!=null){send.Write(write?-request.Length:request.Length);send.Write(ms);send.Write(request);send.Flush();}
-            int n=read.ReadInt32();
-            if(n==-1)throw new IOException(read.ReadString());
-            if(n==-2)throw new InvalidDataException(read.ReadString());
-            Library.Check(request==null?n==0:n is >0 and <=10000000,"Niepoprawny rozmiar danych MIDI.");
-            byte[] data=new byte[n];read.BaseStream.ReadExactly(data);return data;
+            send.Write(write?-request.Length:request.Length);send.Write(ms);send.Write(request);send.Flush();
+            return ReadReply(false);
         }catch(IOException) when(limit.IsCancellationRequested){
             ct.ThrowIfCancellationRequested();throw new TimeoutException("Moduł MIDI przestał odpowiadać.");
         }
@@ -62,6 +108,11 @@ sealed class Receiver:IWriter {
             trace?.Report("Limit zamykania MIDI. Sprawdź USB.");
             Stop();
         }
-        read.Dispose();worker.Dispose();
+        CloseStreams();
+    }
+    void CloseStreams(){
+        read.Dispose();
+        try{send.Dispose();}catch(IOException){}
+        worker.Dispose();
     }
 }

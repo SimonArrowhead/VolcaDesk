@@ -288,6 +288,8 @@ static partial class Tests {
         return io;
     }
     static void CheckPatternHeaders(PatternWindow panel){
+        // Home i End odnoszą się do ostatnio wybranej kolumny.
+        panel.ClickPatternRow(0);
         using var first=new Bitmap(panel.Width,panel.Height);
         using var last=new Bitmap(panel.Width,panel.Height);
         panel.Press(Keys.Home);
@@ -418,7 +420,7 @@ static partial class Tests {
             p.Mouse(201,97+i*28);
             Library.Check(b.Selection==(i==9?1:i+1),"Błędny slot po kliknięciu tracku "+(i+1));
         }
-        p.Press(Keys.Home);p.Mouse(201,97);ws.Editor.Close();
+        p.ClickPatternRow(0);p.Mouse(201,97);ws.Editor.Close();
         ws.PickTheme(Appearance.Classic);
         Console.WriteLine("OK static pattern and track headers in four themes, unchanged windows and MIDI, ten track rows including duplicate slots");
         var compact=new Rectangle(0,0,1280,720);
@@ -438,7 +440,7 @@ static partial class Tests {
         p.Mouse(268,348);
         Library.Check(b.Visible && b.Selection==199 && ws.Editor.Visible && ws.Editor.Part==9,"Kliknięcie ostatniego tracku");
         ws.Editor.Close();
-        p.Press(Keys.Up);p.Mouse(-19,15);form.Press(Keys.F4);
+        p.Press(Keys.Left);p.Mouse(-19,15);form.Press(Keys.F4);
         Library.Check(p.Visible && p.Index==14 && io.closed==0,"Wybór nie przetrwał zamknięcia");
         ws.Pick("Waveform");
         var entries=new (string Name,DeckWindow Panel)[]{

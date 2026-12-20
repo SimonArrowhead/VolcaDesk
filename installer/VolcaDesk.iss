@@ -44,8 +44,13 @@ Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "zh"; MessagesFile: "{#ChineseMessages}"
 
 [Files]
-Source: "{#Payload}\*"; Excludes: "VolcaDesk.config.json"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
-Source: "{#Payload}\VolcaDesk.config.json"; DestDir: "{app}"; Flags: onlyifdoesntexist uninsneveruninstall
+#if Ver >= EncodeVer(6, 6, 1)
+  #define TimeFlag "notimestamp"
+#else
+  #define TimeFlag ""
+#endif
+Source: "{#Payload}\*"; Excludes: "VolcaDesk.config.json"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs {#TimeFlag}
+Source: "{#Payload}\VolcaDesk.config.json"; DestDir: "{app}"; Flags: onlyifdoesntexist uninsneveruninstall {#TimeFlag}
 
 [INI]
 Filename: "{app}\VolcaDesk.install.ini"; Section: "Setup"; Key: "Language"; String: "{language}"

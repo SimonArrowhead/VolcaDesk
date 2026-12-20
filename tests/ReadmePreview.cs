@@ -46,6 +46,12 @@ static partial class Tests {
         ws.Explorer.DemoFolders();
         foreach(var theme in new[]{Appearance.Classic,Appearance.Winamp}){
             ws.ApplySettings(UiLanguage.English,theme,true,true);
+            if(theme==Appearance.Winamp){
+                // Dwa hi-haty w tym samym zaznaczeniu na liście i w edytorze.
+                ws.Patterns.MarkTrack(3,Keys.None);
+                ws.Patterns.MarkTrack(4,Keys.Control);
+                ws.Samples.SelectSlots([3,4],4);
+            }
             ws.Preview(preview,"readme-"+theme);
         }
         form.MarkSaved();form.Close();Until(()=>form.IsDisposed);

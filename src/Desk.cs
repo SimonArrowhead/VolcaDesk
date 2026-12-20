@@ -8,7 +8,7 @@ sealed partial class Desk:DeckWindow {
     }
     readonly System.Windows.Forms.Timer timer=new(){Interval=1200};
     bool? usb;
-    bool scanned;
+    bool sawVolca,multipleVolcas;
     Report info=new(0,"GOTOWY","Podłącz Volkę przez USB.",0,0);
     Library? pending;
     DeviceCapacity? deviceCapacity;
@@ -30,14 +30,49 @@ sealed partial class Desk:DeckWindow {
     bool OldWorkerRunning()=>PreviousWorker?.Invoke() ?? (OpenPort==null && Receiver.PreviousWorker());
     internal bool Busy=>active!=null;
     internal bool InProgress=>Busy || Recovering;
-    internal string ReceiveLabel=>Recovering?"PRZERWIJ NAPRAWĘ":Busy?"ANULUJ POBIERANIE":retryPending?"SPRÓBUJ PONOWNIE":"POBIERZ BIBLIOTEKĘ";
+    internal string ReceiveLabel=>Recovering?"PRZERWIJ NAPRAWĘ":Busy?"ANULUJ POBIERANIE":
+        info.Operation=="WINDOWS ZWALNIA MIDI"?"CZEKAM NA WINDOWS":info.Operation==StuckMidi?"SPRAWDŹ MIDI":
+        retryPending?"SPRÓBUJ PONOWNIE":"POBIERZ BIBLIOTEKĘ";
     internal bool CanSave=>pending!=null && !Busy && !Importing;
     internal bool CanRelease=>!Busy && midiGate.CurrentCount!=0 && session.IsOpen;
     bool PreviousBank=>CanSave && info.Step<216;
     internal int ConnectLimitMs=5500;
     internal int RecoveryLimitMs=2500;
     string? listing;
-    bool recoveryUsed;
+    bool recoveryUsed,waitingForWorker;
+    Receiver.Opening openingAttempt=new();
+    long workerWaitStart;
+    internal int WorkerWarningMs=10000;
+    const string StuckMidi="MIDI ZABLOKOWANE";
+    // Przy zawieszeniu WinMM moduł może być na liście procesów jeszcze po Kill().
+    // Nie powtarzaj otwierania ani restartu, dopóki Windows widzi poprzedni proces.
+    internal bool CheckWorkerRelease(){
+        if(!waitingForWorker || InProgress)return false;
+        if(info.Operation is not ("TIMEOUT MIDI" or "PORT MIDI ZAJĘTY" or "WINDOWS ZWALNIA MIDI" or StuckMidi)){
+            waitingForWorker=false;
+            return false;
+        }
+        bool running=midiGate.CurrentCount==0,other=false;
+        try{running|=OldWorkerRunning();}
+        catch(PortBusyException){running=other=true;}
+        if(running){
+            if(info.Operation is not ("WINDOWS ZWALNIA MIDI" or StuckMidi)){
+                workerWaitStart=Environment.TickCount64;
+                Restore("WINDOWS ZWALNIA MIDI","Czekam na zakończenie VolcaPort.");
+                Workspace.RefreshReceiveButtons();
+            }else if(info.Operation!=StuckMidi && Environment.TickCount64-workerWaitStart>=WorkerWarningMs){
+                Restore(StuckMidi,other?"Sprawdź inne okno VolcaDesk.":"Odłącz i podłącz USB Volki.");
+                Workspace.RefreshReceiveButtons();
+            }
+            return true;
+        }
+        waitingForWorker=false;
+        if(info.Operation=="TIMEOUT MIDI")return false;
+        error=false;
+        Restore("MOŻNA PONOWIĆ","Moduł zamknięty. Ponów pobieranie.");
+        Workspace.RefreshReceiveButtons();
+        return false;
+    }
     bool WaitingForWindows=>info.Operation=="CZEKAM NA WINDOWS";
     internal void PortStage(string message){
         // Po liczeniu moduł zgłasza sprawdzanie nazw, zanim spróbuje otworzyć port.
@@ -58,6 +93,7 @@ sealed partial class Desk:DeckWindow {
         var old=active!;
         active=null;error=true;
         bool blocked=info.Operation=="ZWALNIANIE MIDI" || (listing!=null && info.Step==0);
+        waitingForWorker=blocked;
         if(blocked)Log("Windows nadal zajmuje MIDI. Pomijam restart USB. Sprawdź port i ponów próbę.");
         if(info.Operation=="ZWALNIANIE MIDI")
             Restore("PORT MIDI ZAJĘTY","Poprzednia sesja nadal zajmuje MIDI.");
@@ -68,9 +104,11 @@ sealed partial class Desk:DeckWindow {
         retryPending=true;
         Workspace.RefreshReceiveButtons();
         if(!blocked && nextRecovery!=RecoveryStep.None)_=Recover(nextRecovery,transferDevice);
+        else if(blocked && listing!=null && nextRecovery is RecoveryStep.Midi or RecoveryStep.Device)
+            _=Recover(RecoveryStep.Stalled,transferDevice);
     }
     internal string Status=>info.Operation;
-    internal const string VersionNumber="0.2.60";
+    internal const string VersionNumber="0.2.64";
 
     [StructLayout(LayoutKind.Sequential)]
     readonly record struct WindowPos(nint Window,nint After,int X,int Y,int Width,int Height,uint Flags);
@@ -79,6 +117,9 @@ sealed partial class Desk:DeckWindow {
         const int WM_ACTIVATEAPP=0x1c,WM_WINDOWPOSCHANGED=0x47;
         const uint SWP_NOZORDER=4;
         base.WndProc(ref m);
+        const int WM_DEVICECHANGE=0x0219,DBT_DEVNODES_CHANGED=7,DBT_DEVICEARRIVAL=0x8000,DBT_DEVICEREMOVECOMPLETE=0x8004;
+        if(m.Msg==WM_DEVICECHANGE && (int)m.WParam is DBT_DEVNODES_CHANGED or DBT_DEVICEARRIVAL or DBT_DEVICEREMOVECOMPLETE
+            && timer is {Enabled:true})Scan(urgent:true);
         // Przy powrocie z paska ekranik bywa już aktywnym oknem wątku.
         // Sama zmiana jego kolejności nie wywołuje wtedy kolejnego Activated.
         if(m.Msg==WM_ACTIVATEAPP && m.WParam!=0 ||
@@ -97,7 +138,7 @@ sealed partial class Desk:DeckWindow {
         StartPosition=FormStartPosition.CenterScreen;
         Shown+=(_,_)=>{Workspace.RestoreLayout(LayoutPath);Scan();};
         Log("Uruchomiono odbiornik");
-        timer.Tick+=(_,_)=>{CheckDeadline();Scan();if(Busy && info.Step==0)Invalidate();};timer.Start();
+        timer.Tick+=(_,_)=>{CheckWorkerRelease();CheckDeadline();Scan();if(Busy && info.Step==0)Invalidate();};timer.Start();
         FormClosing+=async (_,e)=>{
             // Drugie Close po zwolnieniu portu nie może ponownie pytać o tę samą kopię.
             if(!timer.Enabled){e.Cancel=!disconnect.IsCompleted;return;}
@@ -173,6 +214,7 @@ sealed partial class Desk:DeckWindow {
     async Task TransferCore(RecoveryStep next,UsbNode? target,bool continuing){
         if(WritingAudio || Importing)return;
         if(InProgress){CancelTransfer();return;}
+        if(CheckWorkerRelease())return;
         if(RestartPending){
             next=RecoveryStep.None;
             Log("Restart USB nadal trwa w Windows. Ponawiam tylko odbiór MIDI.");
@@ -183,6 +225,7 @@ sealed partial class Desk:DeckWindow {
         CancelOpen();StopAudio();preview=false;
         var token=cts.Token;
         listing=null;recoveryUsed=false;releaseAfterSpace=false;
+        var attempt=openingAttempt=new Receiver.Opening();
         retryPending=false;nextRecovery=next;transferDevice=target;
         Workspace.RefreshReceiveButtons();
         deadline=Environment.TickCount64+ConnectLimitMs;
@@ -216,7 +259,10 @@ sealed partial class Desk:DeckWindow {
             if(!continuing && !reuse && OpenPort==null){
                 var view=await Inspect(false,token);
                 if(active!=cts || !CheckUsbForDownload(view))return;
-                if(view?.Device is {Volca:true} detected)transferDevice=lastVolca=detected;
+                if(view?.Device is {Volca:true,Healthy:true} detected){
+                    transferDevice=detected;
+                    Observe(view,preparing:true);
+                }
             }
             if(!reuse && OldWorkerRunning()){
                 deadline=Environment.TickCount64+RecoveryLimitMs;
@@ -241,7 +287,7 @@ sealed partial class Desk:DeckWindow {
                 token.ThrowIfCancellationRequested();
                 // Inne okno zgłasza PortBusyException. Zawieszony własny moduł to błąd połączenia.
                 if(OldWorkerRunning())throw new IOException("Poprzedni VolcaPort nadal zwalnia MIDI.");
-                return OpenPort?.Invoke(token)??new Receiver(token,trace);
+                return OpenPort?.Invoke(token)??new Receiver(token,trace,attempt);
             }
             readingMidi=true;
             var data=await Task.Run(()=>session.Receive(Open,
@@ -249,12 +295,21 @@ sealed partial class Desk:DeckWindow {
             readingMidi=false;
             if(active!=cts)return;
             AttachFile(null,null);
+            sawVolca=true;
             UseBank();pending=data;Audio.SetBank(data);Workspace.SetBank(data);
             deviceCapacity=new(data.Used,data.Size,session.Space);
             Log(deviceCapacity.Detail);
             Log($"Pobrano {data.Used} sampli i 16 patternów.");
             UpdateInfo(new(216,"POBRANO","",data.Used,data.Size));
             received=data;
+        }catch(PortOpenTimeoutException){
+            if(active!=cts)return;
+            error=retryPending=waitingForWorker=true;
+            if(nextRecovery is RecoveryStep.Midi or RecoveryStep.Device){
+                connectionError=true;
+                nextRecovery=RecoveryStep.Stalled;
+            }
+            Restore("TIMEOUT MIDI",listing==null?"Moduł MIDI przestał odpowiadać.":$"Windows nie zwrócił listy {listing} MIDI.");
         }catch(Exception ex){
             if(active!=cts)return;
             error=true;

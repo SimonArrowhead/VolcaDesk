@@ -2,5 +2,8 @@
 *.cs text eol=lf
 *.csproj text eol=lf
 *.md text eol=lf
+LICENSE text eol=lf
+src/*-LICENSE.txt text eol=lf
+src/VolcaDesk.config.json text eol=lf
 .gitattributes text eol=lf
 .gitignore text eol=lf

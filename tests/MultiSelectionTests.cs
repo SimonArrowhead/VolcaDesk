@@ -47,6 +47,7 @@ sealed partial class SampleWindow {
 
 static partial class Tests {
     static void MultiSelectionTests(string? preview){
+        const Keys up=Keys.Control|Keys.Up,down=Keys.Control|Keys.Down,undo=Keys.Control|Keys.Z;
         var bank=Library.Empty();
         var busy=new Slot("Snare",65535,16384,[0,1]);
         bank.Slots[0]=bank.Slots[198]=busy;
@@ -72,7 +73,9 @@ static partial class Tests {
                 OpenAudio=()=>new OutputStub(),ProbeUsb=(_,_)=>null,
                 RecycleFile=path=>{
                     Library.Check(paths.Contains(path),"Spoza katalogu testu");
-                    File.Move(path,Path.Combine(trash.FullName,Path.GetFileName(path)));
+                    var destination=Path.Combine(trash.FullName,Path.GetFileName(path));
+                    File.Move(path,destination);
+                    return ()=>File.Move(destination,path);
                 },
                 PickFile=d=>{d.FileName=FileAt("Test.vlcspllib");return DialogResult.OK;},
                 ShowPrompt=page=>{
@@ -89,6 +92,13 @@ static partial class Tests {
             files.ClickFile(0);files.ClickFile(3,Keys.Control);files.ClickFile(2,Keys.Control);
             Until(()=>!form.OpeningAudio);
             Library.Check(files.SelectedPaths.SequenceEqual([paths[0],paths[2],paths[3]]),"Ctrl i kolejność plików");
+            string[] Order()=>files.Files.Select(e=>e.Path).ToArray();
+            files.Press(down);
+            Library.Check(Order().SequenceEqual([paths[1],paths[0],paths[4],paths[2],paths[3]]) &&
+                files.SelectedPaths.SequenceEqual([paths[0],paths[2],paths[3]]) && files.ActiveNumber==2 && paths.All(File.Exists),
+                "Przesunięcie grupy w plikach zachowuje aktywny odsłuch, odstępy i ścieżki");
+            files.Press(down);files.Press(undo);
+            Library.Check(Order().SequenceEqual(paths) && files.ActiveNumber==1,"Blokada na końcu listy nie dodaje operacji");
             files.ClickFile(2,Keys.Control);
             Library.Check(files.SelectedPaths.SequenceEqual([paths[0],paths[3]]),"Ctrl wyłącza pozycję");
             files.Press(Keys.Control|Keys.A);
@@ -105,6 +115,21 @@ static partial class Tests {
             Library.Check(Current().Used==0 && !form.Changes.Any,"Cofnięcie pierwszego importu");
             Drop(0);
             Library.Check(Current().Used==3 && samples.SelectedSlots.SequenceEqual([0,1,2]),"Nowy bank z kilkoma samplami");
+            files.ClickFile(2);files.ClickFile(3,Keys.Shift);Until(()=>!form.OpeningAudio);
+            files.Press(up);
+            Library.Check(Order().SequenceEqual([paths[0],paths[2],paths[3],paths[1],paths[4]]),"Pliki w górę");
+            files.Browse(target.FullName);Until(()=>files.Folder==target.FullName);
+            files.Press(undo);
+            files.Browse(dir.FullName);Until(()=>files.Folder==dir.FullName);
+            Library.Check(Order()[1]==paths[2],"Zmiana folderu zgubiła kolejność plików");
+            files.Press(Keys.Control|Keys.A);Drop(12);
+            Library.Check(Current().Slots[13].Name=="Hat" && Current().Slots[15].Name=="Clap","Kolejność importu z listy");
+            files.Press(undo);
+            Library.Check(Current().Used==8 && Order().SequenceEqual(paths) &&
+                files.SelectedPaths.SequenceEqual([paths[2],paths[3]]),"Ctrl+Z osobno w Eksploratorze");
+            samples.Press(undo);
+            Library.Check(Current().Used==3,"Ctrl+Z osobno w Bibliotece");
+            files.ClickFile(2);files.ClickFile(0,Keys.Shift);Until(()=>!form.OpeningAudio);
             samples.DropFiles(5,[paths[4]]);Until(()=>!form.Importing);
             var before=Current();
             Drop(4);
@@ -167,13 +192,26 @@ static partial class Tests {
             Until(()=>files.Files.Count==7);
             Library.Check(Current()==before && trash.GetFiles().Length==2 && !File.Exists(paths[0]) &&
                 File.Exists(paths[1]) && !File.Exists(paths[2]) && form.Clip==null,"Usunięcie tylko zaznaczonych plików");
+            File.WriteAllBytes(paths[2],[1,2,3]);
+            files.Press(undo);
+            Library.Check(notice.Contains("zajęta") && !File.Exists(paths[0]) && File.ReadAllBytes(paths[2]).Length==3 &&
+                trash.GetFiles().Length==2,"Konflikt przy przywracaniu nie nadpisuje ani nie rozdziela grupy");
+            File.Delete(paths[2]);
+            files.Press(undo);Until(()=>files.Files.Count==9);
+            Library.Check(files.SelectedPaths.SequenceEqual([paths[0],paths[2]]) && trash.GetFiles().Length==0 &&
+                paths.All(File.Exists) && Current()==before,"Cofnięcie całej grupy usuniętych plików");
+            files.Press(Keys.Delete);Until(()=>files.Files.Count==7);
             files.ClickFile(4);Until(()=>!form.OpeningAudio);
             File.AppendAllText(paths[1],"zmiana");
             files.Press(Keys.Delete);
             Library.Check(trash.GetFiles().Length==2 && File.Exists(paths[1]) && notice.Contains("zmienił się"),
                 "Ochrona pliku podmienionego na dysku");
+            Until(()=>files.Files[4].Bytes==new FileInfo(paths[1]).Length);
+            files.Press(undo);Until(()=>files.Files.Count==9);
+            Library.Check(files.SelectedPaths.SequenceEqual([paths[0],paths[2]]) && paths.All(File.Exists),
+                "Nieudana próba nie zasłania historii poprzedniego usunięcia");
             form.Close();Until(()=>form.IsDisposed);
-            Console.WriteLine("OK multi-select Ctrl, Shift, Ctrl+A, drag/drop, conflicts, wrap, atomic import, WAV copies and Delete on both lists");
+            Console.WriteLine("OK Ctrl/Shift, Ctrl+A, Ctrl+arrows, Ctrl+Z, folder order, drag/drop, conflicts, wrap, import, WAV copies and Delete on both lists");
         }finally{dir.Delete(true);}
     }
 }

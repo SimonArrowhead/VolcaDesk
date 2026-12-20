@@ -51,7 +51,7 @@ sealed partial class ExplorerWindow:DeckWindow {
     internal int ActiveNumber=>Index is >=0 and <999?Index+1:0;
     internal ExplorerWindow():base("EKSPLORATOR",132,464,432){AllowDrop=true;}
     internal static string Music=>Environment.GetFolderPath(Environment.SpecialFolder.MyMusic);
-    internal async void Browse(string folder,string? selectPath=null){
+    internal async void Browse(string folder,string? selectPath=null,string[]? restore=null){
         int current=++request;
         listing=true;failure=null;Invalidate();
         try{
@@ -76,11 +76,11 @@ sealed partial class ExplorerWindow:DeckWindow {
             });
             if(current!=request || IsDisposed)return;
             string? lead=marks.Current>=0?files[marks.Current].Path:null;
-            var prior=Folder==result.FullName?SelectedPaths.ToHashSet(StringComparer.OrdinalIgnoreCase):null;
-            Folder=result.FullName;files=result.List;nodes=result.Tree;closedBranch=false;
-            if(selectPath!=null)marks.Single(Array.FindIndex(files,f=>f.Path.Equals(selectPath,StringComparison.OrdinalIgnoreCase)));
-            else if(prior!=null)marks.Set(Enumerable.Range(0,files.Length).Where(i=>prior.Contains(files[i].Path)),
-                Array.FindIndex(files,f=>f.Path==lead));
+            var prior=Folder==result.FullName?SelectedPaths:null;
+            Folder=result.FullName;files=OrderedFiles(result.List);nodes=result.Tree;closedBranch=false;
+            if(restore!=null)SelectPaths(restore,selectPath);
+            else if(selectPath!=null)marks.Single(Array.FindIndex(files,f=>f.Path.Equals(selectPath,StringComparison.OrdinalIgnoreCase)));
+            else if(prior!=null)SelectPaths(prior,lead);
             else marks.Single(Index);
             treeFirst=Math.Max(0,Array.FindIndex(nodes,n=>n.Path==Folder)-Rows/2);
             fileFirst=Math.Max(0,marks.Current-FileRows/2);
@@ -109,6 +109,9 @@ sealed partial class ExplorerWindow:DeckWindow {
         switch(key){
             case Keys.Back:ParentFolder();return true;
             case Keys.Enter:Open(marks.Current,true);return true;
+            case Keys.Control|Keys.Up:ShiftFiles(-1);return true;
+            case Keys.Control|Keys.Down:ShiftFiles(1);return true;
+            case Keys.Control|Keys.Z:UndoFiles();return true;
             case Keys.Control|Keys.A:
                 if(!listing)marks.Set(Enumerable.Range(0,files.Length),marks.Current);
                 Invalidate();return true;
@@ -298,7 +301,7 @@ sealed partial class ExplorerWindow:DeckWindow {
         Key(AddFile,"Do biblioteki  →",W-155,H-32,133,marks.Count>0 && Reading==null && !listing && Player.CanOrganize);
         string hint=failure??(dropFolder!=null?$"{T("Eksportuj do WAV…")}   {Workspace.Samples.DraggedSlots.Length}":
             Player.Importing?Player.ImportProgress:Player.WritingAudio?"Zapisuję plik…":Reading!=null?"Wczytuję dźwięk…":
-            marks.Count>1?$"{T("Zaznaczono")}  {marks.Count}    •    Del / Ins":
+            marks.Count>1?$"{T("Zaznaczono")}  {marks.Count}   •   Ctrl+↑/↓":
             hover==Collapse?(TreeHidden?"Pokaż drzewo folderów":"Przeciągnij • Kliknij, by zwinąć"):
             hover>=TreeBase && hover-TreeBase<nodes.Length?nodes[hover-TreeBase].Name:
             hover>=FileBase?"Kliknij, aby edytować. Przeciągnij do slotu.":

@@ -9,6 +9,11 @@ sealed class ListSelection {
     internal int Count=>rows.Count;
     internal IEnumerable<int> Rows=>rows;
     internal bool Contains(int index)=>rows.Contains(index);
+    // Oczekuje posortowanych wierszy. Zacznij od krawędzi w kierunku ruchu.
+    internal static (int From,int To)[] ShiftPairs(int[] rows,int direction,int count){
+        if(rows.Length==0 || direction is not (-1 or 1) || rows[0]+direction<0 || rows[^1]+direction>=count)return [];
+        return (direction<0?rows:rows.Reverse()).Select(i=>(i,i+direction)).ToArray();
+    }
     internal void Single(int index){
         rows.Clear();
         if(index>=0)rows.Add(index);

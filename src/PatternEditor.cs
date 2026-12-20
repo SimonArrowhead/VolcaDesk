@@ -55,7 +55,7 @@ sealed partial class PatternEditor:DeckWindow {
         if(slots.Visible)slots.Close();
         Invalidate();
     }
-    internal void OpenTrack(int part){
+    internal void OpenTrack(int part,bool activate=true){
         Part=part;
         Sync();
         int slot=SlotNo;
@@ -64,13 +64,14 @@ sealed partial class PatternEditor:DeckWindow {
             Workspace.Samples.Follow(slot);
         }else Workspace.Samples.ShowSlot(slot);
         Patterns.Invalidate();
-        Reveal();
+        Reveal(activate);
     }
-    void Change(Action<byte[]> edit){
-        if(Patterns.Bank==null || !Player.CanOrganize)return;
-        var copy=Data.ToArray();
-        edit(copy);
-        Player.EditPattern(Index,copy);
+    void Change(Action<byte[],int> edit,bool assign=false){
+        Player.EditTracks(Patterns.SelectedPatterns,Patterns.SelectedParts,edit,assign);
+    }
+    void ChangeFlag(int bit){
+        bool on=(Data[Offset+9]&bit)==0;
+        Change((p,pos)=>p[pos+9]=(byte)(on?p[pos+9]|bit:p[pos+9]&~bit));
     }
     void TogglePlayback(){
         if(!Player.CanListen)return;
@@ -79,10 +80,9 @@ sealed partial class PatternEditor:DeckWindow {
         Player.PlaySound();
     }
     protected override bool ProcessCmdKey(ref Message msg,Keys key){
+        if(!RolledUp && Patterns.SelectionCommand(key,editor:true))return true;
         if(Patterns.Bank!=null && !RolledUp)switch(key){
             case Keys.Control|Keys.Z:Player.UndoPattern(Index);return true;
-            case Keys.Up:OpenTrack(Math.Max(0,Part-1));return true;
-            case Keys.Down:OpenTrack(Math.Min(9,Part+1));return true;
             case Keys.Left:Patterns.SelectPattern(Index-1);return true;
             case Keys.Right:Patterns.SelectPattern(Index+1);return true;
             case Keys.Space:case Keys.Enter:TogglePlayback();return true;
@@ -102,7 +102,7 @@ sealed partial class PatternEditor:DeckWindow {
                 string name=SampleCaption(Bank.Slots[n]).Replace("&","&&");
                 group.DropDownItems.Add(new ToolStripMenuItem($"{n:000}    {name}",null,(_,_)=>{
                     if(Part!=part || Data!=sequence || !Player.CanOrganize)return;
-                    Player.AssignSlot(Index,part,n);
+                    Change((p,pos)=>p[pos]=(byte)n,assign:true);
                 }){Checked=n==slot});
             }
         }
@@ -117,8 +117,8 @@ sealed partial class PatternEditor:DeckWindow {
             case Play:TogglePlayback();break;
             case Rename:Player.AskName(this,true,Index);break;
             case Choose:ChooseSlot();break;
-            case >=Flags and <Parts:Change(p=>p[Offset+9]^=(byte)features[id-Flags].Bit);break;
-            case >=Parts and <Hits:OpenTrack(id-Parts);break;
+            case >=Flags and <Parts:ChangeFlag(features[id-Flags].Bit);break;
+            case >=Parts and <Hits:Patterns.MarkTrack(id-Parts,SelectionKeys(),editor:true);break;
         }
     }
     bool Available(int id)=>Player.CanOrganize && id switch{
@@ -132,8 +132,12 @@ sealed partial class PatternEditor:DeckWindow {
         return 0;
     }
     int Value(byte[] data,int id)=>data[Offset+10+id-Level]&127;
-    void SetValue(byte[] data,int id,int value){
-        int pos=Offset+10+id-Level;
+    void AdjustGroup(int id,int delta){
+        if(delta==0)return;
+        Change((p,pos)=>SetValue(p,id,(p[pos+10+id-Level]&127)+delta,pos));
+    }
+    static void SetValue(byte[] data,int id,int value,int offset){
+        int pos=offset+10+id-Level;
         // Zachowaj bit 7 poziomu/panoramy oraz tryb chromatyczny lub ciągły SPEED.
         int high=data[pos]&128;
         int number=id==Speed && high==0?Math.Clamp(value,40,88):Math.Clamp(value,0,127);
@@ -143,13 +147,15 @@ sealed partial class PatternEditor:DeckWindow {
         if(RolledUp || down!=0)return;
         int id=HitBody((int)(e.X/ScaleUI),(int)(e.Y/ScaleUI));
         if(id is >=Level and <=Speed)
-            Change(p=>SetValue(p,id,Value(p,id)+Math.Sign(e.Delta)*(FineAdjustment()?1:5)));
+            AdjustGroup(id,Math.Sign(e.Delta)*(FineAdjustment()?1:5));
     }
     // Jeden pad obsługuje dwie niezależne maski. Przycisk wybiera maskę na cały gest.
     int StepByte(int id,bool active)=>(active?8:Offset+2)+(id-Hits)/8;
     static int Bit(int id)=>1<<((id-Hits)%8);
     bool IsOn(byte[] data,int id,bool active=false)=>(data[StepByte(id,active)]&Bit(id))!=0;
+    int painted;
     void Mark(int id){
+        painted|=1<<(id-Hits);
         int pos=StepByte(id,editActive);
         draft![pos]=(byte)(paintOn?draft[pos]|Bit(id):draft[pos]&~Bit(id));
         lastPad=id;
@@ -166,6 +172,7 @@ sealed partial class PatternEditor:DeckWindow {
         if(down is >=Hits and <Hits+16){
             editActive=e.Button==MouseButtons.Right;
             draft=Data.ToArray();
+            painted=0;
             paintOn=!IsOn(draft,down,editActive);
             Mark(down);Invalidate();
         }else if(down is >=Level and <=Speed){
@@ -180,7 +187,7 @@ sealed partial class PatternEditor:DeckWindow {
         if(down>=Hits){
             if(hover<Hits || hover>=Hits+16)return;
             while(lastPad!=hover)Mark(lastPad+Math.Sign(hover-lastPad));
-        }else SetValue(draft,down,(int)Math.Round(AdjustTo(PointerAt(e))));
+        }else SetValue(draft,down,(int)Math.Round(AdjustTo(PointerAt(e))),Offset);
         Invalidate();
     }
     protected override void OnMouseCaptureChanged(EventArgs e){
@@ -195,10 +202,22 @@ sealed partial class PatternEditor:DeckWindow {
         }
         if(e.Button!=(editActive?MouseButtons.Right:MouseButtons.Left))return;
         var edit=draft;
+        int id=down;
+        bool global=editActive;
         draft=null;
         if(editActive){
             editActive=false;down=0;Capture=false;Invalidate();
         }else base.OnMouseUp(e);
-        if(edit!=null)Player.EditPattern(Index,edit);
+        if(edit==null)return;
+        if(id>=Hits){
+            // Prawy przycisk zmienia maskę całego patternu, niezależnie od liczby tracków.
+            Change((p,pos)=>{
+                int at=global?8:pos+2;
+                for(int i=0;i<2;i++){
+                    int mask=(painted>>(8*i))&255;
+                    p[at+i]=(byte)(paintOn?p[at+i]|mask:p[at+i]&~mask);
+                }
+            });
+        }else if(id is >=Level and <=Speed)AdjustGroup(id,Value(edit,id)-Value(Data,id));
     }
 }

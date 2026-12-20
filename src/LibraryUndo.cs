@@ -3,8 +3,8 @@ namespace VolcaDesk;
 sealed partial class Desk {
     abstract record LibraryStep(long Bytes=0);
     sealed record RenameStep(int Index,string Name):LibraryStep;
-    sealed record MoveStep(int[] Sources,(int From,int To)[] Swaps):LibraryStep;
-    sealed record ReplaceStep(WaveWindow.SlotState[] Slots):LibraryStep(Slots.Sum(s=>s.Bytes));
+    sealed record MoveStep(int[] Sources,(int From,int To)[] Swaps,int Focus):LibraryStep;
+    sealed record ReplaceStep(WaveWindow.SlotState[] Slots,int Focus):LibraryStep(Slots.Sum(s=>s.Bytes));
     readonly List<LibraryStep> libraryHistory=[];
 
     void RememberLibrary(LibraryStep step){
@@ -16,7 +16,7 @@ sealed partial class Desk {
             libraryHistory.RemoveAt(0);
         }
     }
-    void RememberSlots(int[] targets)=>RememberLibrary(new ReplaceStep(targets.Select(Workspace.Wave.CaptureSlot).ToArray()));
+    void RememberSlots(int[] targets)=>RememberLibrary(new ReplaceStep(targets.Select(Workspace.Wave.CaptureSlot).ToArray(),Workspace.Samples.Selection));
 
     internal void UndoLibrary(){
         if(!CanOrganize || Audio.Scrubbing || pending is not {} bank || libraryHistory.Count==0)return;
@@ -28,7 +28,7 @@ sealed partial class Desk {
                 break;
             case MoveStep move:
                 // Odwróć samą kolejność. Zachowaj późniejszą edycję fali i rytmu.
-                ReorderSlots(bank,move.Sources,move.Swaps.Reverse().ToArray());
+                ReorderSlots(bank,move.Sources,move.Swaps.Reverse(),move.Focus);
                 break;
             case ReplaceStep replace:
                 var next=bank.CopyForSlots();
@@ -36,7 +36,7 @@ sealed partial class Desk {
                     next.Slots[s.Index]=s.Sample;
                     Workspace.Wave.RestoreSlot(s);
                 }
-                ApplySlots(next,replace.Slots.Select(s=>s.Index).ToArray());
+                ApplySlots(next,replace.Slots.Select(s=>s.Index).ToArray(),replace.Focus);
                 break;
         }
     }

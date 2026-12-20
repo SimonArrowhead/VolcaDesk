@@ -32,7 +32,7 @@ sealed partial class Desk {
                 $"{T("PATTERN")} {index+1:00}   {pending.PatternName(index)}\n"+T("Upuść sampel na konkretny track, aby zmienić jego brzmienie."));
             return;
         }
-        Workspace.Editor.Part=part;
+        Workspace.Patterns.FocusDrop(index,part);
         AssignSlot(index,part,slot);
         // Przy upuszczeniu aktualnego numeru bajty patternu nie muszą się zmienić.
         if(!Audio.Head.Pattern || Audio.Head.Index!=index)SelectSound(true,index);

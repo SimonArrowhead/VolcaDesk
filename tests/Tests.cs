@@ -148,8 +148,41 @@ static partial class Tests {
         Library.Check(last.closed==1,"Zamykanie okna nie zwolniło portów");
         Console.WriteLine("OK shared port, fresh data and identity, F3, reopen, failed transfer, idle USB loss and window close");
     }
+    static void StalledHandshake(){
+        foreach(bool cancel in new[]{false,true}){
+            using var pipe=new ManualResetEventSlim();
+            using var entered=new ManualResetEventSlim();
+            using var cleaned=new ManualResetEventSlim();
+            using var cts=new CancellationTokenSource();
+            int kills=0;
+            var open=Task.Run(()=>{
+                try{
+                    Receiver.AwaitOpening(()=>{
+                        entered.Set();pipe.Wait(5000);
+                        throw new EndOfStreamException("Delayed EOF");
+                    },()=>Interlocked.Increment(ref kills),cleaned.Set,
+                    TimeSpan.FromMilliseconds(cancel?5000:200),cts.Token);
+                    return "unexpected success";
+                }catch(PortOpenTimeoutException){return "timeout";}
+                catch(OperationCanceledException){return "cancel";}
+            });
+            try{
+                Library.Check(entered.Wait(2000),"Brak symulacji oczekiwania na WinMM");
+                if(cancel)cts.Cancel();
+                Library.Check(open.Wait(1800) && open.Result==(cancel?"cancel":"timeout") &&
+                    kills==1 && !cleaned.IsSet,"Blokada mimo limitu lub przedwczesne zamknięcie potoku");
+            }finally{pipe.Set();}
+            Library.Check(cleaned.Wait(2000) && kills==1,"Sprzątanie po spóźnionym zamknięciu potoku");
+        }
+        Receiver.AwaitOpening(()=>{},()=>throw new Exception("Stop po sukcesie"),
+            ()=>throw new Exception("Utrata sesji"),TimeSpan.FromSeconds(2),default);
+        Console.WriteLine("OK bounded startup, cancel and timeout, one targeted stop, delayed pipe EOF, normal handshake");
+    }
     static void PortListTests(string? preview){
-        using var form=new Desk();
+        StalledHandshake();
+        var usb=new UsbView(new UsbNode(@"USB\VID_0944&PID_0147\TEST","HUB",2,1,0,true),null);
+        using var form=new Desk{ProbeUsb=(_,_)=>usb};
+        form.Observe(usb);
         form.Show();Application.DoEvents();
         using var entered=new ManualResetEventSlim();
         using var release=new ManualResetEventSlim();
@@ -192,6 +225,7 @@ static partial class Tests {
             Until(()=>{form.CheckDeadline();return task.IsCompleted;});
             Library.Check(form.Status==(exit=="escape"?"ANULOWANO":"TIMEOUT MIDI") &&
                 form.Detail.Contains("listy wyjść MIDI")==(exit=="timeout") &&
+                form.ConnectionStatus==(exit=="escape"?"VOLCA PODŁĄCZONA":"USB OK • BŁĄD MIDI") &&
                 form.PendingBank==saved && form.CanSave && form.TransferStep==0,"Utrata poprzedniego banku lub błędna diagnoza MIDI");
         }
         bool occupied=true;
@@ -203,9 +237,17 @@ static partial class Tests {
         Until(()=>blocked.IsCompleted);
         Library.Check(opens==2 && form.Status=="PORT MIDI ZAJĘTY" && form.PendingBank==saved,"Otwarto port mimo starego procesu");
         form.RecoveryLimitMs=30000;
-        var resume=form.Transfer();
-        Library.Check(form.Status=="ZWALNIANIE MIDI" && opens==2,"Brak oczekiwania na stary proces");
+        for(int i=0;i<3;i++){
+            Library.Check(form.Transfer().IsCompleted && !form.Busy && form.Status=="WINDOWS ZWALNIA MIDI" &&
+                form.ReceiveLabel=="CZEKAM NA WINDOWS" && opens==2,"Ponowne otwarcie lub nowa kolejka podczas blokady");
+        }
+        form.WorkerWarningMs=0;
+        Library.Check(form.CheckWorkerRelease() && form.Status=="MIDI ZABLOKOWANE" && form.Detail.Contains("USB Volki") &&
+            form.ReceiveLabel=="SPRAWDŹ MIDI" && opens==2 && !form.InProgress,"Ciągłe czekanie mimo trwałej blokady MIDI");
         occupied=false;
+        Library.Check(!form.CheckWorkerRelease() && form.Status=="MOŻNA PONOWIĆ" &&
+            form.ReceiveLabel=="SPRÓBUJ PONOWNIE" && opens==2 && form.PendingBank==saved,"Brak odświeżenia po zamknięciu modułu");
+        var resume=form.Transfer();
         Until(()=>resume.IsCompleted);
         Library.Check(opens==3 && form.TransferStep==216 && form.CanSave,"Brak wznowienia po zamknięciu starego procesu");
         form.MarkSaved();form.Close();Until(()=>form.IsDisposed);
@@ -348,6 +390,7 @@ static partial class Tests {
                     start.Workspace.CheckTaskbarReturn();
                     start.Close();
                 }
+                PatternSelectionTests(args.FirstOrDefault());
                 PatternDropTests(args.FirstOrDefault());
                 MultiSelectionTests(args.FirstOrDefault());
                 LanguageTests(args.FirstOrDefault());

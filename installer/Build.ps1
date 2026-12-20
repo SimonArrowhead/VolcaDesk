@@ -31,7 +31,8 @@ $payload = Join-Path $work.FullName 'payload'
 $output = Join-Path $build $version
 if ($SmokeTest) { $output = $work.FullName }
 New-Item -ItemType Directory -Path $output -Force | Out-Null
-& dotnet publish $project -c Release -r win-x64 --self-contained true -p:DebugType=None --nologo -warnaserror -o $payload
+# A checkout and the same sources extracted from a ZIP should produce identical binaries.
+& dotnet publish $project -c Release -r win-x64 --self-contained true -p:DebugType=None -p:IncludeSourceRevisionInInformationalVersion=false --nologo -warnaserror -o $payload
 if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed' }
 $runtime = Get-Content -Raw -LiteralPath (Join-Path $payload 'VolcaDesk.runtimeconfig.json') | ConvertFrom-Json
 $packages = (Get-Content -Raw -LiteralPath (Join-Path $root 'src\obj\project.assets.json') | ConvertFrom-Json).packageFolders.PSObject.Properties.Name
@@ -60,13 +61,33 @@ if ($SmokeTest) { $options += '/DSmokeTest' }
 & $Compiler @options (Join-Path $PSScriptRoot 'VolcaDesk.iss')
 if ($LASTEXITCODE -ne 0) { throw 'ISCC failed' }
 $result = Get-Item -LiteralPath (Join-Path $output "VolcaDesk-$version-beta-win-x64-Setup.exe")
-if ($Portable -and -not $SmokeTest) {
+if ($Portable) {
+    Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $archive = Join-Path $work.FullName "VolcaDesk-$version-beta-win-x64-Portable.zip"
-    [System.IO.Compression.ZipFile]::CreateFromDirectory($payload, $archive)
-    Copy-Item -LiteralPath $archive -Destination $output
-    Remove-Item -LiteralPath $archive
+    # ZIP records local times and enumeration order. Make both independent of the build machine.
+    $files = [IO.Directory]::GetFiles($payload, '*', [IO.SearchOption]::AllDirectories)
+    [Array]::Sort($files, [StringComparer]::Ordinal)
+    $stamp = [DateTimeOffset]::new(1980, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
+    $zip = [IO.Compression.ZipFile]::Open($archive, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($file in $files) {
+            $name = $file.Substring($payload.Length + 1).Replace('\', '/')
+            $entry = $zip.CreateEntry($name)
+            $entry.LastWriteTime = $stamp
+            $stream = $entry.Open()
+            try {
+                $sourceFile = [IO.File]::OpenRead($file)
+                try { $sourceFile.CopyTo($stream) } finally { $sourceFile.Dispose() }
+            } finally { $stream.Dispose() }
+        }
+    } finally { $zip.Dispose() }
+    if (-not $SmokeTest) {
+        Copy-Item -LiteralPath $archive -Destination $output
+        Remove-Item -LiteralPath $archive
+    }
 }
+& (Join-Path $PSScriptRoot 'Write-Checksums.ps1') -Directory $output -Version $version -Portable:$Portable
 # Only remove the fresh publish directory after compilation succeeds.
 $path = (Resolve-Path -LiteralPath $payload).Path
 if ($work.Parent.FullName -ne $build -or $work.Name -notmatch '^setup-[0-9a-f]{32}$' -or

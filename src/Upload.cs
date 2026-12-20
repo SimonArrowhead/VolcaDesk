@@ -10,19 +10,6 @@ sealed partial class Desk {
         if(pending!=null)Changes.Compare(pending);
         Workspace.Samples.Invalidate();Workspace.Patterns.Invalidate();Workspace.Editor.Invalidate();Workspace.Wave.Invalidate();Invalidate();
     }
-    internal void DeletePattern(int index){
-        if(!CanOrganize || pending==null || index is <0 or >=16 || Library.PatternEmpty(pending.Patterns[index]))return;
-        var remove=new TaskDialogButton(T("Usuń z biblioteki"));
-        var cancel=new TaskDialogButton(T("Anuluj"));
-        if(ShowPrompt(new TaskDialogPage{
-            Caption="VolcaDesk",Heading=$"{T("Usunąć pattern")} {index+1:00}  •  {pending.PatternName(index)}?",
-            Text=T("Wyczyścisz 10 tracków w lokalnej bibliotece. Sample i numery pozostałych patternów pozostaną bez zmian. ")+
-                T("Na instrumencie pattern zniknie dopiero po wysłaniu."),
-            Icon=TaskDialogIcon.Warning,Buttons={remove,cancel},DefaultButton=cancel,AllowCancel=true
-        })!=remove)return;
-        StopAudio();
-        EditPattern(index,Library.BlankPattern(),clear:true);
-    }
     string UploadSummary(Upload job){
         string scope=job.Patterns?T("Patterny"):T("Sloty sampli");
         string text=$"{scope} {T("do zapisu")} ({job.Count})\n{job.Selection}\n\n";

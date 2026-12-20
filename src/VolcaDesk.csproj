@@ -5,7 +5,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>0.2.60</Version>
+    <Version>0.2.64</Version>
     <ApplicationIcon>VD.ico</ApplicationIcon>
     <NuGetAudit>false</NuGetAudit>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
@@ -22,6 +22,12 @@
   </ItemGroup>
   <Target Name="BuildPort" BeforeTargets="PrepareForBuild">
     <MakeDir Directories="$(BaseIntermediateOutputPath)" />
-    <Exec Command="&quot;$(WINDIR)\Microsoft.NET\Framework\v4.0.30319\csc.exe&quot; /nologo /codepage:65001 /target:exe /platform:x86 /out:&quot;$(BaseIntermediateOutputPath)VolcaPort.exe&quot; Transport\PortHost.cs" />
+    <!-- Use the SDK compiler for deterministic metadata, still targeting x86 .NET Framework. -->
+    <PropertyGroup>
+      <PortFramework>$(WINDIR)\Microsoft.NET\Framework\v4.0.30319</PortFramework>
+    </PropertyGroup>
+    <Csc Sources="Transport\PortHost.cs" OutputAssembly="$(BaseIntermediateOutputPath)VolcaPort.exe"
+         TargetType="exe" Platform="x86" Deterministic="true" CodePage="65001"
+         NoConfig="true" NoStandardLib="true" References="$(PortFramework)\mscorlib.dll;$(PortFramework)\System.dll" />
   </Target>
 </Project>

@@ -133,8 +133,8 @@ sealed partial class SampleWindow:ListWindow {
             case Keys.Shift|Keys.Home:MarkRow(0,Keys.Shift);return true;
             case Keys.Shift|Keys.End:MarkRow(Count-1,Keys.Shift);return true;
             case Keys.Delete:DeleteSelection();return true;
-            case Keys.Control|Keys.Up:Workspace.Main.SwapSlots(Selection,Selection-1);return true;
-            case Keys.Control|Keys.Down:Workspace.Main.SwapSlots(Selection,Selection+1);return true;
+            case Keys.Control|Keys.Up:Workspace.Main.ShiftSlots(SelectedSlots,Selection,-1);return true;
+            case Keys.Control|Keys.Down:Workspace.Main.ShiftSlots(SelectedSlots,Selection,1);return true;
             case Keys.Up:SelectRow(Selection-1);return true;
             case Keys.Down:SelectRow(Selection+1);return true;
             case Keys.Home:SelectRow(0);return true;
@@ -176,7 +176,7 @@ sealed partial class SampleWindow:ListWindow {
             dropSlot>=0 && dropCount>1?$"{T("SLOT")}  {dropSlot:000}   × {dropCount}":
             dropSlot>=0?(dragSlot>=0?$"{T("ZAMIEŃ")}  {dragSlot:000}  ↔  {dropSlot:000}":$"{T("SLOT")}  {dropSlot:000}"):
             Bank.OverLimit?DeviceCapacity.Excess(Bank.Size,language:Workspace.Language):
-            marks.Count>1?$"{T("Zaznaczono")}  {SelectedSlots.Length}":
+            marks.Count>1?$"{T("Zaznaczono")}  {SelectedSlots.Length}  •  Ctrl+↑/↓":
             hover is >0 and <=200?$"{T("Zamień")}   Ctrl + ↑ / ↓":$"{T("BIBLIOTEKA")}   {Bank.Used} / 200";
         Label(T(info),13,SendButton.Y,W-205,SendButton.Height,12,Bank.OverLimit?(IsWinamp?gold:0x94151b):FrameText,true,true);
         DrawSendButton();

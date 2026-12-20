@@ -52,26 +52,30 @@ sealed partial class PatternWindow:DeckWindow {
     }
     internal void Follow(int index){
         if(Index==index)return;
+        FocusPattern(index);
+        ResetSelection();
+    }
+    void FocusPattern(int index){
+        if(Index==index)return;
         Index=index;Invalidate();Workspace.Editor.Sync();
         if(Bank!=null && Workspace.Editor.Visible)Workspace.Samples.Follow(Bank.GetTrack(Index,Workspace.Editor.Part).Slot);
     }
-    internal void SelectPattern(int index){
-        if(Bank==null)return;
-        Follow(Math.Clamp(index,0,15));
-        Workspace.Main.SelectSound(true,Index);
-        if(Workspace.AutoEditor && Workspace.Main.CanListen && !Workspace.Editor.Visible)
-            Workspace.Editor.Reveal(activate:false);
+    internal void SelectPattern(int index)=>MarkPattern(index,Keys.None);
+    protected override void OnMouseWheel(MouseEventArgs e){
+        int delta=Math.Sign(e.Delta);
+        if(TrackColumn)MarkTrack(Workspace.Editor.Part-delta,SelectionKeys());
+        else MarkPattern(Index-delta,SelectionKeys());
     }
-    protected override void OnMouseWheel(MouseEventArgs e)=>SelectPattern(Index-Math.Sign(e.Delta));
     protected override bool ProcessCmdKey(ref Message msg,Keys key){
+        if(SelectionCommand(key))return true;
         if(Bank!=null)switch(key){
             case Keys.Control|Keys.Z:Workspace.Main.UndoRecentPattern();return true;
-            case Keys.Delete:Workspace.Main.DeletePattern(Index);return true;
-            case Keys.Enter:SelectPattern(Index);Workspace.Main.PlaySound();return true;
-            case Keys.Up:case Keys.Left:SelectPattern(Index-1);return true;
-            case Keys.Down:case Keys.Right:SelectPattern(Index+1);return true;
-            case Keys.Home:SelectPattern(0);return true;
-            case Keys.End:SelectPattern(15);return true;
+            case Keys.Enter:
+                if(TrackColumn && parts.Current>=0)Workspace.Main.SelectSound(false,Bank.GetTrack(Index,parts.Current).Slot);
+                else Workspace.Main.SelectSound(true,Index);
+                Workspace.Main.PlaySound();return true;
+            case Keys.Left:SelectPattern(Index-1);return true;
+            case Keys.Right:SelectPattern(Index+1);return true;
         }
         return base.ProcessCmdKey(ref msg,key);
     }
@@ -134,12 +138,8 @@ sealed partial class PatternWindow:DeckWindow {
         base.OnMouseCaptureChanged(e);
     }
     protected override void RunAction(int action){
-        if(action<=16)SelectPattern(action-1);
-        else if(Workspace.AutoEditor || Workspace.Editor.Visible)Workspace.Editor.OpenTrack(action-17);
-        else{
-            Workspace.Editor.Part=action-17;
-            Workspace.Samples.ShowSlot(Bank!.GetTrack(Index,action-17).Slot);
-        }
+        if(action<=16)MarkPattern(action-1,SelectionKeys());
+        else MarkTrack(action-17,SelectionKeys());
     }
     protected override void DrawBody(){
         if(Bank==null){EmptyBank("16 PATTERNÓW   /   10 TRACKÓW");return;}
@@ -153,8 +153,9 @@ sealed partial class PatternWindow:DeckWindow {
         for(int i=0;i<16;i++){
             var area=PatternArea(i);
             int y=area.Top,h=area.Height;
-            bool active=i==Index;
+            bool active=patterns.Contains(i);
             RowBackground(list,17,y,Divider-21,h,i,active,patternMenu.Visible?menuPattern==i:hover==1+i);
+            if(i==Index && patterns.Count!=1)Box(17,y,3,h,list.Highlight);
             string flag=Workspace.Main.Changes.Patterns[i]?"*":"";
             Label($"{i+1:00}{flag}",21,y,30,h,14,active?list.Highlight:list.Number,true,true);
             string name=Bank.PatternName(i);
@@ -176,12 +177,13 @@ sealed partial class PatternWindow:DeckWindow {
             int y=area.Top,h=area.Height;
             var track=Bank.GetTrack(Index,i);
             var slot=Bank.Slots[track.Slot];
-            bool editing=Workspace.Editor.Visible && Workspace.Editor.Part==i;
+            bool editing=(TrackColumn || Workspace.Editor.Visible) && PartMarked(i);
             if(Classic && editing){
                 Box(Divider+10,y,W-Divider-27,h,0x363638);
                 Box(Divider+10,y,3,h,led);
             }else if(Classic && hover==17+i)Box(Divider+10,y,W-Divider-27,h,0x433235);
             else RowBackground(tracks,Divider+10,y,W-Divider-27,h,i,editing,hover==17+i);
+            if(parts.Count>1 && TrackColumn && Workspace.Editor.Part==i)Box(Divider+10,y,3,h,tracks.Highlight);
             Label($"{track.Slot:000}",start,y,42,h,14,editing?tracks.Highlight:tracks.Number,true,true);
             Label(SampleCaption(slot),start+44,y,grid-start-47,h,13,editing?tracks.Highlight:slot.Pcm.Length==0?tracks.Muted:tracks.Text,false,true);
             for(int s=0;s<16;s++){
@@ -201,7 +203,7 @@ sealed partial class PatternWindow:DeckWindow {
             Workspace.Editor.Visible?"WYBIERZ TRACK DO EDYCJI":Workspace.AutoEditor?
             "WYBIERZ PATTERN LUB TRACK":"KLIKNIJ TRACK, ABY POKAZAĆ SAMPEL";
         DrawSampleTarget();
-        Label(DropHint??T(footer),13,H-26,W-36,22,12,Bank.OverLimit?(IsWinamp?gold:0x94151b):FrameText,true,true);
+        Label(DropHint??(ActiveMarks.Count>1 && !Bank.OverLimit?$"{GroupLabel}    •    Ctrl + ↑ / ↓    •    Del    •    Ctrl + Z":T(footer)),13,H-26,W-36,22,12,Bank.OverLimit?(IsWinamp?gold:0x94151b):FrameText,true,true);
     }
     void DrawStep(int x,int y,int width,bool on,bool active){
         if(IsVolca){

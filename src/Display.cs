@@ -20,13 +20,17 @@ sealed partial class Desk {
             return report.Detail[..^stop.Length]+T(stop);
         return T(report.Detail);
     }
-    internal string ConnectionStatus=>(usb??(session.IsOpen && pending!=null))?"VOLCA PODŁĄCZONA":"BRAK WYKRYTEJ VOLKI";
+    const string LostConnection="UTRACONO POŁĄCZENIE";
+    const string MidiUnavailable="USB OK • BŁĄD MIDI";
+    internal string ConnectionStatus=>multipleVolcas?"KILKA URZĄDZEŃ":
+        !(usb??(session.IsOpen && pending!=null))?sawVolca?LostConnection:"BRAK WYKRYTEJ VOLKI":
+        info.Operation is "TIMEOUT MIDI" or "PORT MIDI ZAJĘTY" or "WINDOWS ZWALNIA MIDI" or StuckMidi or "MOŻNA PONOWIĆ"?MidiUnavailable:"VOLCA PODŁĄCZONA";
     internal string FileStatus=>pending==null?"":Unsaved?"BIBLIOTEKA NIEZAPISANA LOKALNIE":"BIBLIOTEKA ZAPISANA LOKALNIE";
     bool showSync;
     internal string VolcaStatus=>Workspace.Wave.HasEdits?"* NIEWYSŁANE DO VOLKI":Changes.Local?"WYSŁANO ZMIANY":"ZGODNE Z VOLKĄ";
     protected override void DrawBody(){
         void Digit(int n,int x,int y){
-            int mask=n<0?0:new[]{63,6,91,79,102,109,125,7,127,111}[n];
+            int mask=n==-2?0x40:n<0?0:new[]{63,6,91,79,102,109,125,7,127,111}[n];
             int L(int i)=>(mask&(1<<i))!=0?Signal:IsWinamp?0x0d2813:0x402725;
             Box(x+3,y,18,4,L(0));Box(x+20,y+4,4,16,L(1));Box(x+20,y+23,4,16,L(2));
             Box(x+3,y+39,18,4,L(3));Box(x,y+23,4,16,L(4));Box(x,y+4,4,16,L(5));Box(x+3,y+19,18,4,L(6));
@@ -37,14 +41,19 @@ sealed partial class Desk {
         bool playing=ShowingAudio && h.Index>=0;
         bool tempo=ShowingTempo,largeTempo=tempo && !InProgress;
         int n=largeTempo?Audio.Tempo:playing?Disk!=null?Workspace.Explorer.ActiveNumber:h.Index+(h.Pattern?1:0):info.Step*100/216;
-        Digit(n>=100 || !largeTempo && playing && !h.Pattern?n/100:-1,28,49);
-        Digit(n>=10 || playing?n/10%10:-1,59,49);
-        Digit(n%10,90,49);
+        bool lostView=!playing && !largeTempo && !InProgress && info.Operation==LostConnection;
+        if(lostView){
+            Digit(-2,28,49);Digit(-2,59,49);Digit(-2,90,49);
+        }else{
+            Digit(n>=100 || !largeTempo && playing && !h.Pattern?n/100:-1,28,49);
+            Digit(n>=10 || playing?n/10%10:-1,59,49);
+            Digit(n%10,90,49);
+        }
         if(playing){
             if(h.State==Transport.Playing)Triangle(129,71,12,Signal);
             else if(h.State==Transport.Paused){Box(127,64,4,14,Signal);Box(135,64,4,14,Signal);}
             else Box(127,65,12,12,Signal);
-        }else if(!largeTempo)Label("%",119,63,38,34,25,Signal,true,true);
+        }else if(!largeTempo && !lostView)Label("%",119,63,38,34,25,Signal,true,true);
         int alert=IsVolca?0x94151b:IsWinamp?gold:led;
         bool occupied=info.Operation=="PORT MIDI ZAJĘTY";
         int heading=occupied?(IsVolca?0x303030:0xdddddd):error?alert:IsVolca?ink:IsWinamp?phosphor:white;
@@ -70,7 +79,7 @@ sealed partial class Desk {
             Label($"{T("LIMIT CZASU ZA")} {Math.Max(0,(deadline-Environment.TickCount64+999)/1000)} s",169,97,W-196,27,13,IsVolca?ink:muted,true,true);
         else DrawCapacity();
         Panel(13,138,W-26,16,IsVolca?0xb7b4b3:screen);
-        int complete=playing?(int)(h.Position*52):info.Step*52/216;
+        int complete=lostView?0:playing?(int)(h.Position*52):info.Step*52/216;
         for(int i=0;i<52;i++){
             int left=i*(W-36)/52,right=(i+1)*(W-36)/52;
             int color=Theme switch{
@@ -83,7 +92,8 @@ sealed partial class Desk {
         }
         if(playing)Button(SeekId,15+(int)((W-40)*h.Position),138,10,16);
         DrawPlayer(h);
-        Label(T(ConnectionStatus),13,202,166,22,12,FrameText,true,true);
+        int connectionColor=ConnectionStatus is LostConnection or MidiUnavailable?(IsWinamp?gold:Classic || IsVolca?0x94151b:led):FrameText;
+        Label(T(ConnectionStatus),13,202,166,22,12,connectionColor,true,true);
         if(pending!=null){
             int fileColor=Unsaved?(Classic?red:IsWinamp?gold:0x94151b):FrameText;
             Label(T(showSync?VolcaStatus:FileStatus),181,202,W-204,22,12,showSync?FrameText:fileColor,true,true,2);

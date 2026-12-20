@@ -2,9 +2,18 @@
 [CmdletBinding()]
 param([string]$Compiler)
 $ErrorActionPreference = 'Stop'
-$output = & (Join-Path $PSScriptRoot 'Build.ps1') -Compiler $Compiler -SmokeTest
+$output = & (Join-Path $PSScriptRoot 'Build.ps1') -Compiler $Compiler -SmokeTest -Portable
 $setup = $output | Where-Object { $_ -is [IO.FileInfo] } | Select-Object -Last 1
 if (-not $setup -or $setup.Directory.Name -notmatch '^setup-[0-9a-f]{32}$') { throw 'Missing test build' }
+$portable = Get-Item -LiteralPath ($setup.FullName -replace '-Setup\.exe$', '-Portable.zip')
+foreach ($algorithm in 'SHA256','MD5') {
+    $expectedLines = foreach ($file in $setup,$portable) {
+        (Get-FileHash -LiteralPath $file.FullName -Algorithm $algorithm).Hash.ToLowerInvariant() + '  ' + $file.Name
+    }
+    $manifest = Join-Path $setup.Directory.FullName ($algorithm + 'SUMS.txt')
+    if ([IO.File]::ReadAllText($manifest) -cne (($expectedLines -join "`n") + "`n")) { throw "Invalid $algorithm manifest" }
+    Write-Output "OK $algorithm installer and ZIP"
+}
 $install = Join-Path $setup.Directory.FullName 'Install test'
 if (Test-Path -LiteralPath $install) { throw 'Test directory already in use' }
 function Invoke-SetupCheck([string]$Path, [string[]]$Options) {

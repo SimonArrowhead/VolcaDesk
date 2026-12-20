@@ -151,7 +151,7 @@ sealed partial class Workspace:IDisposable {
         if(openView){view.Select();view.ShowDropDown();}
     }
     internal void SetBank(Library bank,bool local=false){
-        Main.ResetEditHistory();Patterns.SetBank(bank);Samples.SetBank(bank);Wave.SetBank(bank,local);
+        Main.ResetEditHistory();Patterns.ResetSelection();Patterns.SetBank(bank);Samples.SetBank(bank);Wave.SetBank(bank,local);
     }
     internal void RefreshReceiveButtons(){
         if(Samples.Bank==null){Samples.Invalidate();Wave.Invalidate();}

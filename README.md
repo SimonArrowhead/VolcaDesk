@@ -2,13 +2,19 @@
 
 A Windows sample librarian and pattern editor for the **KORG volca sample 2**. Listen to a whole beat on your PC, swap the kick without losing the rhythm, and see exactly what will change before you send anything back.
 
-**[Download the Windows x64 installer](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.60/VolcaDesk-0.2.60-beta-win-x64-Setup.exe)** · **[Download the portable ZIP](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.60/VolcaDesk-0.2.60-beta-win-x64-Portable.zip)** · [Release notes and checksums](https://github.com/SimonArrowhead/VolcaDesk/releases/tag/v0.2.60) · [Instrukcja po polsku](docs/INSTRUKCJA-PL.md)
+**[Download the Windows x64 installer](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.64/VolcaDesk-0.2.64-beta-win-x64-Setup.exe)** · **[Download the portable ZIP](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.64/VolcaDesk-0.2.64-beta-win-x64-Portable.zip)** · [Release notes and checksums](https://github.com/SimonArrowhead/VolcaDesk/releases/tag/v0.2.64) · [Instrukcja po polsku](docs/INSTRUKCJA-PL.md)
 
-> **0.2.60 beta · Please back up your music first.** Both downloads are unsigned. Reading a library has been tested on a real volca sample 2. **Writing to the instrument is experimental and has only been tested on a simulator.** You can try the editor and export WAV files without sending anything.
+> **0.2.64 beta · Please back up your music first.** Both downloads are unsigned. Reading a library has been tested on a real volca sample 2. **Writing to the instrument is experimental and has only been tested on a simulator.** You can try the editor and export WAV files without sending anything.
 
 ![VolcaDesk showing the file browser, library, 16-step pattern grid, waveform and track editor](docs/volcadesk.png)
 
-[See the Winamp-inspired skin](docs/winamp.png) · The screenshots use generated sounds and a simulated instrument. The folders are made up too.
+Both screenshots use generated sounds and a simulated instrument. The folders are made up too.
+
+## What's new in 0.2.64
+
+Since the first public beta, you can select several files, samples, patterns or tracks and move them together. Try selecting an open and a closed hi-hat and turning both down in one go. Their relative levels stay intact until one hits its limit. One **Ctrl+Z** puts both back.
+
+The player now tells you when the USB connection drops and watches for the Volca to return, even in a different port. If Windows stalls while opening MIDI, you can get an earlier prompt about a shared USB hub. [Recovery still has limits](docs/TESTING.md#things-i-would-still-be-careful-with).
 
 ## A few words before you download an EXE from a stranger
 
@@ -41,6 +47,10 @@ I get why you might hesitate to run a random EXE, especially one made this way. 
 - **MIDI pattern import (beta).** Export a Standard MIDI File from FL Studio or another DAW. Pick a 16-step section and map up to ten parts to sounds. Try [the included beat](examples/VDESK-Beat.mid) with your own samples. Native DAW projects such as .flp need to be exported first.
 - **A little desktop player.** Single play, a whole list, repeat, shuffle without repeats and shuffle repeat. Snap panels together, resize shared edges or roll a window up. Four skins and five interface languages (English, Polish, German, Spanish and Simplified Chinese). Some diagnostics are still in Polish.
 
+![VolcaDesk 0.2.64 in the Winamp skin with the closed and open hi-hats selected in the Library, track grid and Pattern Editor](docs/winamp.png)
+
+*Choose **▼ → Theme → Winamp** for this look. Here I selected tracks 04 and 05 together. The waveform shows one cycle of the beat.*
+
 ## Try it
 
 1. On Windows x64, run the installer or unzip the entire portable package and launch **VolcaDesk.exe**. Keep **VolcaPort.exe** beside it. Both packages include the .NET 10 runtime. MIDI drivers and FFmpeg are separate.
@@ -52,13 +62,17 @@ I get why you might hesitate to run a random EXE, especially one made this way. 
 
 | Keys | What happens |
 | --- | --- |
+| Ctrl+click / Shift+click / Ctrl+A | Toggle a row, select a range or select all. Works in Explorer, Library, Patterns and Tracks, and on the track numbers in Pattern Editor. Ctrl+Shift+click adds another range. |
+| Ctrl+↑ / Ctrl+↓ | Move the selection one row, keeping gaps. Explorer remembers the order for playback and import in each folder until you quit. This leaves filenames alone. |
+| Delete | Check the confirmation first. Library clears sample slots, Patterns clears the selected patterns or tracks, and Explorer moves actual files to the Windows Recycle Bin. |
+| Ctrl+Z in Explorer | Undo a move or restore a deleted group in the current folder. The files must still be in the Recycle Bin. A name conflict stops the restore so you can resolve it and try again. |
 | Ctrl+Z in Library | Undo the last import, move, rename or deletion. A batch counts as one action. |
 | Ctrl+Z in Patterns / Pattern Editor | The list undoes the last pattern change across all rows. The editor undoes a change in the open pattern. |
 | Ctrl+Z in Waveform | Undo an edit to the current sound. |
 | Ctrl+S / Ctrl+Shift+S | Save the library / save a separate copy. In the Library and both pattern panels these always target the library. Elsewhere, when editing a disk file, they offer to overwrite that file or export a new Volca WAV. |
 | F2 / F4 / F5 / F6 / F7 / F8 | Library / Patterns / Console / Waveform / Explorer / Pattern Editor. |
 
-Undo changes the working copy in memory. It won't roll back a file or a write to the instrument. A new successful download clears the edit history.
+Library and pattern undo affect your working copy in memory. Saved libraries and writes to the instrument stay as they are. A new successful download clears the library's edit history. Explorer has its own history of up to 64 actions per session.
 
 ### Before using USB or Send to Volca
 
@@ -68,12 +82,12 @@ Undo changes the working copy in memory. It won't roll back a file or a write to
 
 ## Build it yourself
 
-Use a Windows x64 desktop with the .NET 10 SDK and the .NET Framework 4.x C# compiler. The small x86 WinMM helper is built alongside the main app. For the full offline tests, make sure ffmpeg.exe and ffprobe.exe are on PATH.
+Use a Windows x64 desktop with the .NET 10 SDK and .NET Framework 4.x. The SDK compiler builds the small x86 WinMM helper alongside the main app. For the full offline tests, make sure ffmpeg.exe and ffprobe.exe are on PATH.
 
 ```powershell
 git clone https://github.com/SimonArrowhead/VolcaDesk.git
 Set-Location VolcaDesk
-git checkout v0.2.60
+git checkout v0.2.64
 dotnet build .\src -c Release
 dotnet run --project .\tests -c Release
 dotnet run --project .\src -c Release
@@ -81,9 +95,11 @@ dotnet run --project .\src -c Release
 
 The tests open desktop windows and use generated data with simulated MIDI. [Build the installer and portable ZIP](docs/BUILD.md) from the same source, or inspect [the MIDI helper](src/Transport/PortHost.cs), [USB recovery](src/MidiRecovery.cs) and [device write code](src/UploadProtocol.cs) first.
 
+To compare a download or a rebuild, use the [SHA-256 list](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.64/SHA256SUMS.txt) for this release. There's also an [MD5 list](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.64/MD5SUMS.txt) for older tools. [Verification instructions](installer/README.md) include the tool versions I used.
+
 ## What's in this repository
 
-This is a clean source snapshot of the first public release. The app, MIDI helper, tests, example beat, icon and packaging scripts are here. The private development history, working notes, recordings, local libraries and logs stayed on my machine. The downloadable packages are under [Releases](https://github.com/SimonArrowhead/VolcaDesk/releases). GitHub's automatic source archives contain the code.
+This repository contains the app, MIDI helper, tests, example beat, icon and packaging scripts for the public releases. The private development history, working notes, recordings, local libraries and logs stayed on my machine. The downloadable packages are under [Releases](https://github.com/SimonArrowhead/VolcaDesk/releases). GitHub's automatic source archives contain the code.
 
 Found something weird? [Open an issue](https://github.com/SimonArrowhead/VolcaDesk/issues/new) with your version, what you clicked, what you expected and what happened. Please remove private paths and device identifiers from screenshots. You can also use **Report a bug** in the app. It opens a draft for you to review in your email client.
 

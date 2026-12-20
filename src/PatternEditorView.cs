@@ -96,7 +96,13 @@ sealed partial class PatternEditor {
         Caption(T("KROKI"),Area(10,133,100,21),FrameText,12,0);
         Caption(T("LPM  Uderzenie     •     PPM  Aktywny krok"),Area(113,133,W-123,21),FrameDetail,12,2);
         Caption(T("TRACK"),Area(10,69,63,26),FrameText,12,0);
-        for(int i=0;i<10;i++)Key(Parts+i,$"{i+1:00}",Part==i);
+        for(int i=0;i<10;i++){
+            Key(Parts+i,$"{i+1:00}",Patterns.PartMarked(i));
+            if(i==Part && Patterns.TrackColumn && Patterns.GroupLabel.Length>0){
+                var selected=RegionFor(Parts+i);
+                Box(selected.Left+3,selected.Bottom-4,selected.Width-6,2,IsWinamp?gold:led);
+            }
+        }
         var slot=RegionFor(Choose);
         Panel(slot.X,slot.Y,slot.Width,slot.Height,hover==Choose?ListColors.Hover:ListColors.Background);
         Caption($" {T("SLOT")} {SlotNo:000}   {SampleCaption(Bank.Slots[SlotNo])}",slot with{Width=slot.Width-30},ListColors.Text,15,0,true);
@@ -112,6 +118,7 @@ sealed partial class PatternEditor {
             Key(Flags+i,label,lit,true);
         }
         DrawSampleTarget();
-        Caption(DropHint??T(Hint()),Area(10,273,W-30,27),FrameDetail,12,0);
+        string hint=Patterns.GroupLabel is {Length:>0} groupText?$"{groupText}   •   {T(Hint())}":T(Hint());
+        Caption(DropHint??hint,Area(10,273,W-30,27),FrameDetail,12,0);
     }
 }

@@ -1,5 +1,13 @@
 namespace VolcaDesk;
 
+sealed partial class Desk {
+    internal void NotifyUsbChange(){
+        var message=Message.Create(Handle,0x219,7,0);
+        WndProc(ref message);
+    }
+    internal bool ScanningUsb=>scanning;
+}
+
 sealed partial class Workspace {
     internal bool HasMidiEntry=>menu.Items.Cast<ToolStripItem>().Concat(view.DropDownItems.Cast<ToolStripItem>())
         .Any(item=>item.Text?.Contains("MIDI")==true);
@@ -72,7 +80,7 @@ static partial class Tests {
             Library.Check(!form.Recovering && !form.Busy,"Trwa odzyskiwanie MIDI");
         }
         Scenario(form=>{
-            const string connected="VOLCA PODŁĄCZONA",absent="BRAK WYKRYTEJ VOLKI";
+            const string connected="VOLCA PODŁĄCZONA",lost="UTRACONO POŁĄCZENIE";
             void Picture(string name){
                 if(preview==null)return;
                 using var bmp=new Bitmap(form.Width,form.Height);
@@ -83,7 +91,9 @@ static partial class Tests {
                 "Wykrycie przed pobraniem i otwarciem portu");
             Picture("connected");
             current=new(null,null);form.Observe(current);
-            Library.Check(form.ConnectionStatus==absent && form.FileStatus=="","Brak Volki bez biblioteki");
+            Library.Check(form.ConnectionStatus==lost && form.Status==lost && form.FileStatus=="","Utrata Volki bez biblioteki");
+            form.Observe(null);
+            Library.Check(form.ConnectionStatus==lost && UiText.Translate(UiLanguage.English,lost)=="CONNECTION LOST","Stan po braku wyniku USB");
             Picture("empty");
             current=good;form.Observe(current);
             form.OpenPort=_=>new Fixture();
@@ -91,7 +101,8 @@ static partial class Tests {
             Library.Check(form.ConnectionStatus==connected && form.FileStatus=="BIBLIOTEKA NIEZAPISANA LOKALNIE","Stan po odbiorze");
             Picture("loaded");
             current=new(null,null);form.Observe(current);Until(()=>form.ReleaseComplete);
-            Library.Check(form.ConnectionStatus==absent && form.FileStatus=="BIBLIOTEKA NIEZAPISANA LOKALNIE","Brak Volki przy otwartym banku");
+            Library.Check(form.ConnectionStatus==lost && form.Status==lost &&
+                form.FileStatus=="BIBLIOTEKA NIEZAPISANA LOKALNIE","Utrata Volki przy otwartej bibliotece");
             foreach(var theme in Enum.GetValues<Appearance>()){
                 form.Workspace.PickTheme(theme);
                 form.Size=form.MinimumSize;
@@ -102,7 +113,51 @@ static partial class Tests {
             Library.Check(form.ConnectionStatus==connected && form.FileStatus=="BIBLIOTEKA ZAPISANA LOKALNIE" && !form.CanRelease,"Ponowne wykrycie bez otwarcia portu");
             Picture("saved");
         });
-        Console.WriteLine("OK two connection labels before and after transfer, unplug, reconnect, saved and unsaved bank");
+        using(var absent=new Desk{ProbeUsb=(_,_)=>new(null,null)}){
+            absent.Show();Until(()=>!absent.ScanningUsb);
+            Library.Check(absent.ConnectionStatus=="BRAK WYKRYTEJ VOLKI" && absent.Status=="GOTOWY","Start bez Volki");
+            absent.Close();Until(()=>absent.IsDisposed);
+        }
+        Scenario(form=>{
+            const string connected="VOLCA PODŁĄCZONA",lost="UTRACONO POŁĄCZENIE";
+            var ports=new List<Fixture>();
+            form.OpenPort=_=>{var io=new Fixture();ports.Add(io);return io;};
+            Read(form);
+            form.SetName(true,0,"USB test");
+            var bank=form.PendingBank;
+            current=null;form.Observe(current);
+            Library.Check(form.ConnectionStatus==connected && form.CanRelease,"Niepełny skan rozłączył MIDI");
+            current=new(null,null);
+            form.NotifyUsbChange();
+            Until(()=>form.ConnectionStatus==lost && form.ReleaseComplete);
+            Library.Check(ports[0].closed==1 && !form.CanRelease && form.PendingBank==bank && form.Changes.Patterns[0],
+                "Odłączenie usunęło edycję lub nie zwolniło portu");
+            current=View(volca with{Arrival=11});
+            form.NotifyUsbChange();
+            Until(()=>form.ConnectionStatus==connected);
+            Library.Check(!form.CanRelease && form.Status==connected && form.PendingBank==bank && ports.Count==1,
+                "Powrót do tego samego gniazda sam pobrał bibliotekę");
+            form.MarkSaved();Read(form);
+            Library.Check(ports.Count==2 && form.CanRelease && form.Status=="POBRANO","Nowy odbiór po powrocie");
+            bank=form.PendingBank;
+            current=View(volca with{Parent="ROOT",Port=7,Arrival=12});
+            form.NotifyUsbChange();
+            Until(()=>ports[1].closed==1 && form.ReleaseComplete);
+            Library.Check(form.Status==connected && form.ConnectionStatus==connected && !form.CanRelease &&
+                form.PendingBank==bank && ids.Count==0 && pages.Count==0,"Bezpośrednie przepięcie do innego portu");
+            current=new(null,null);form.Observe(current);
+            form.CheckUsbForDownload(current);
+            current=good;form.Observe(current);
+            Library.Check(form.ConnectionStatus==connected && form.Status==connected && form.ReceiveLabel=="POBIERZ BIBLIOTEKĘ",
+                "Po ponownym podłączeniu został błąd braku USB");
+            current=fault;form.Observe(current);
+            Library.Check(form.Status=="BŁĄD USB 43","Brak szczegółów awarii portu");
+            current=View(volca with{Parent="ROOT",Port=3,Arrival=13});
+            form.Observe(current);
+            Library.Check(form.Status==connected && form.ConnectionStatus==connected && ids.Count==0 && ports.Count==2 &&
+                form.PendingBank==bank,"Nie usunięto błędu starego portu");
+        });
+        Console.WriteLine("OK USB loss, missing scan, same port, direct switch to different hub, fresh MIDI and saved / unsaved library");
         Scenario(form=>{
             Library.Check(!form.CheckUsbForDownload(new(null,null)) && form.Status=="BRAK USB" &&
                 !form.CheckUsbForDownload(new(null,null,true)) && form.CheckUsbForDownload(good) &&
@@ -265,10 +320,11 @@ static partial class Tests {
             form.OpenPort=_=>new Fixture();
             var blocked=form.Transfer(true);
             Until(()=>{form.CheckDeadline();return !form.Busy && !form.Recovering && blocked.IsCompleted;});
-            Library.Check(ids.Count==0 && pages.Count==0 && form.Status=="PORT MIDI ZAJĘTY","Restart nad aktywnym modułem");
+            Library.Check(ids.Count==0 && pages.Count==0 && form.Status=="PORT MIDI ZAJĘTY" &&
+                form.ConnectionStatus=="USB OK • BŁĄD MIDI","Restart nad aktywnym modułem lub błędna stopka");
             form.PreviousWorker=()=>false;
             Read(form);
-            Library.Check(form.Status=="POBRANO","Ponowienie po zwolnieniu portu");
+            Library.Check(form.Status=="POBRANO" && form.ConnectionStatus=="VOLCA PODŁĄCZONA","Ponowienie po zwolnieniu portu");
         });
         foreach(bool other in new[]{true,false}){
             Scenario(form=>{
@@ -321,10 +377,52 @@ static partial class Tests {
             var read=form.Transfer(true);
             Until(()=>entered.IsSet);
             form.PortStage("2 ms  Liczę wejścia MIDI");
-            Until(()=>{form.CheckDeadline();return read.IsCompleted;});
-            Library.Check(!form.InProgress && form.Status=="TIMEOUT MIDI" && ids.Count==0 && pages.Count==0,
-                "Zablokowane wyliczanie wejść wywołało restart USB");
+            Until(()=>{form.CheckDeadline();return read.IsCompleted && !form.InProgress;});
+            Library.Check(form.Status=="TIMEOUT MIDI" && ids.Count==0 && pages.Count==1 &&
+                pages[0].Text!.Contains("Windows nie zakończył otwierania MIDI"),"Brak wczesnego monitu lub restart bez zgody");
         });
+        Scenario(form=>{
+            int opens=0;
+            bool stalled=false;
+            form.PreviousWorker=()=>stalled;
+            form.OpenPort=_=>{opens++;stalled=true;throw new PortOpenTimeoutException();};
+            Read(form);
+            Library.Check(form.Status=="TIMEOUT MIDI" && opens==1 && form.CheckWorkerRelease() &&
+                form.Status=="WINDOWS ZWALNIA MIDI" && !form.InProgress,"Powtórne otwarcie lub brak informacji o blokadzie");
+            Read(form);
+            Library.Check(opens==1 && ids.Count==0 && pages.Count==1,"Restart przy zatrzymanym procesie lub ponowny monit");
+            current=new(null,null);form.Observe(current);
+            stalled=false;
+            Library.Check(!form.CheckWorkerRelease() && form.Status=="UTRACONO POŁĄCZENIE","Zakończenie starego modułu zasłoniło utratę USB");
+            current=good;form.Observe(good);
+            form.OpenPort=_=>new Fixture();
+            Read(form);
+            Library.Check(form.Status=="POBRANO" && form.CanSave && ids.Count==0,"Brak odbioru po powrocie USB");
+        });
+        foreach(string choice in new[]{"retry","reset","changed","solo","passive","active","repeat"}){
+            Scenario(form=>{
+                int opens=0;
+                if(choice=="solo")current=View(volca,true);
+                form.OpenPort=_=>++opens==1 || choice=="repeat"?throw new PortOpenTimeoutException():new Fixture();
+                form.PreviousWorker=()=>choice=="active" && opens>0;
+                form.ShowPrompt=page=>{
+                    pages.Add(page);
+                    Library.Check(page.Text!.Contains("Windows nie zakończył otwierania MIDI") &&
+                        page.Text.Contains("Klawiatura") && page.Text.Contains("reaper.exe") && ids.Count==0,
+                        "Błędny powód, brak klientów lub reset przed potwierdzeniem");
+                    if(choice=="changed")current=View(volca with{Arrival=999});
+                    return page.Buttons[choice is "retry" or "repeat"?0:1];
+                };
+                if(choice=="passive"){var task=form.Transfer();Until(()=>task.IsCompleted);}
+                else Read(form);
+                bool success=choice is "reset" or "retry";
+                Library.Check(pages.Count==(choice is "solo" or "passive"?0:1) &&
+                    (choice=="reset"?ids.SequenceEqual([hubId]):ids.Count==0) &&
+                    opens==(success || choice=="repeat"?2:1) && form.CanSave==success,
+                    "Monit po pierwszym zastoju MIDI: "+choice);
+            });
+        }
+        Console.WriteLine("OK early shared hub prompt, retry, consent, changed devices, active worker, no loop or passive restart");
         Console.WriteLine("OK first MIDI stall, recovery timeout, Esc, menu and panel cancellation, no duplicate restart");
         Console.WriteLine("OK no reset on invalid data, ambiguity or busy sequencer, UAC, MIDI timeout, pending Windows restart");
     }
