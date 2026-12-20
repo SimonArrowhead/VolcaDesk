@@ -2,9 +2,11 @@ using System.Runtime.InteropServices;
 namespace VolcaDesk;
 
 sealed partial class Desk:DeckWindow {
-    [STAThread] static void Main(){
+    [STAThread] static void Main(string[] args){
         ApplicationConfiguration.Initialize();
-        Application.Run(new Desk(UiText.InstalledLanguage(AppContext.BaseDirectory)){LayoutPath=DeckLayout.DefaultPath,Copies={Folder=BankCopies.DefaultFolder}});
+        new DeskApplication(()=>new Desk(UiText.InstalledLanguage(AppContext.BaseDirectory)){
+            LayoutPath=DeckLayout.DefaultPath,Copies={Folder=BankCopies.DefaultFolder},ReleaseSource=DeskRelease.Fetch
+        }).Run(args);
     }
     readonly System.Windows.Forms.Timer timer=new(){Interval=1200};
     bool? usb;
@@ -21,7 +23,7 @@ sealed partial class Desk:DeckWindow {
     Task disconnect=Task.CompletedTask;
     bool error;
     bool Unsaved=>pending!=null && currentCopy==null;
-    internal Func<TaskDialogPage,TaskDialogButton> ShowPrompt;
+    internal Func<PromptPage,PromptButton> ShowPrompt;
     internal Func<SaveFileDialog,DialogResult> PickFile;
     internal string? SettingsPath=null;
     internal string? LayoutPath;
@@ -39,16 +41,20 @@ sealed partial class Desk:DeckWindow {
     internal int ConnectLimitMs=5500;
     internal int RecoveryLimitMs=2500;
     string? listing;
-    bool recoveryUsed,waitingForWorker;
+    bool recoveryUsed,waitingForWorker,uploadBlocked;
     Receiver.Opening openingAttempt=new();
     long workerWaitStart;
     internal int WorkerWarningMs=10000;
     const string StuckMidi="MIDI ZABLOKOWANE";
     // Przy zawieszeniu WinMM moduł może być na liście procesów jeszcze po Kill().
     // Nie powtarzaj otwierania ani restartu, dopóki Windows widzi poprzedni proces.
-    internal bool CheckWorkerRelease(){
-        if(!waitingForWorker || InProgress)return false;
-        if(info.Operation is not ("TIMEOUT MIDI" or "PORT MIDI ZAJĘTY" or "WINDOWS ZWALNIA MIDI" or StuckMidi)){
+    internal bool CheckWorkerRelease(bool openingFile=false){
+        // Po ponownym uruchomieniu okna sterownik może nadal trzymać proces ze starej sesji.
+        // Przy otwarciu pliku sprawdzamy tylko listę procesów, bez otwierania portów.
+        bool probe=openingFile && Changes.Any && !session.IsOpen && !RestartPending;
+        if(InProgress || (!waitingForWorker && !probe))return false;
+        if(RestartPending && uploadBlocked)return true;
+        if(!probe && !uploadBlocked && info.Operation is not ("TIMEOUT MIDI" or "PORT MIDI ZAJĘTY" or "WINDOWS ZWALNIA MIDI" or StuckMidi)){
             waitingForWorker=false;
             return false;
         }
@@ -56,6 +62,7 @@ sealed partial class Desk:DeckWindow {
         try{running|=OldWorkerRunning();}
         catch(PortBusyException){running=other=true;}
         if(running){
+            if(probe)uploadBlocked=waitingForWorker=true;
             if(info.Operation is not ("WINDOWS ZWALNIA MIDI" or StuckMidi)){
                 workerWaitStart=Environment.TickCount64;
                 Restore("WINDOWS ZWALNIA MIDI","Czekam na zakończenie VolcaPort.");
@@ -67,9 +74,12 @@ sealed partial class Desk:DeckWindow {
             return true;
         }
         waitingForWorker=false;
-        if(info.Operation=="TIMEOUT MIDI")return false;
+        if(info.Operation is not ("PORT MIDI ZAJĘTY" or "WINDOWS ZWALNIA MIDI" or StuckMidi)){
+            if(uploadBlocked)Workspace.Samples.Invalidate();
+            return false;
+        }
         error=false;
-        Restore("MOŻNA PONOWIĆ","Moduł zamknięty. Ponów pobieranie.");
+        Restore("MOŻNA PONOWIĆ",uploadBlocked?"Moduł zamknięty. Ponów wysyłkę.":"Moduł zamknięty. Ponów pobieranie.");
         Workspace.RefreshReceiveButtons();
         return false;
     }
@@ -108,7 +118,7 @@ sealed partial class Desk:DeckWindow {
             _=Recover(RecoveryStep.Stalled,transferDevice);
     }
     internal string Status=>info.Operation;
-    internal const string VersionNumber="0.2.65";
+    internal const string VersionNumber="0.2.70";
 
     [StructLayout(LayoutKind.Sequential)]
     readonly record struct WindowPos(nint Window,nint After,int X,int Y,int Width,int Height,uint Flags);
@@ -128,17 +138,26 @@ sealed partial class Desk:DeckWindow {
             Workspace?.QueueGroupRestore();
     }
     public Desk(UiLanguage startupLanguage):base(VersionNumber,82,556,226){
-        ShowPrompt=page=>TaskDialog.ShowDialog(this,page);
+        ShowPrompt=page=>PromptDialog.Ask(this,Workspace,page);
         ShowConflict=dialog=>dialog.ShowDialog(this);
         PickFile=dialog=>dialog.ShowDialog(this);
+        PickLibrary=dialog=>dialog.ShowDialog(this);
         Workspace=new(this);
         Workspace.ApplySettings(startupLanguage,Workspace.Theme,Audio.LoopPattern,Workspace.AutoEditor);
         clock.Tick+=(_,_)=>AudioTick();
         tempoPreview.Tick+=(_,_)=>{tempoPreview.Stop();Invalidate();};
         StartPosition=FormStartPosition.CenterScreen;
-        Shown+=(_,_)=>{Workspace.RestoreLayout(LayoutPath);Scan();};
+        Shown+=(_,_)=>{
+            Workspace.RestoreLayout(LayoutPath);Scan();
+            if(ReleaseSource!=null)_=CheckForUpdates();
+        };
         Log("Uruchomiono odbiornik");
-        timer.Tick+=(_,_)=>{CheckWorkerRelease();CheckDeadline();Scan();if(Busy && info.Step==0)Invalidate();};timer.Start();
+        timer.Tick+=(_,_)=>{
+            CheckWorkerRelease();CheckDeadline();Scan();
+            if(Busy && info.Step==0)Invalidate();
+            if(WaitingToSend)Workspace.Samples.Invalidate();
+        };
+        timer.Start();
         FormClosing+=async (_,e)=>{
             // Drugie Close po zwolnieniu portu nie może ponownie pytać o tę samą kopię.
             if(!timer.Enabled){e.Cancel=!disconnect.IsCompleted;return;}
@@ -147,11 +166,12 @@ sealed partial class Desk:DeckWindow {
             CancelTransfer();
             if(!LeaveFile(Close)){e.Cancel=true;return;}
             CancelOpen();
+            CancelLibraryRead();
             if(Unsaved && !ConfirmClose()){e.Cancel=true;return;}
             importCancel?.Cancel();
             Workspace.SaveLayout(LayoutPath);
             StopAudio();
-            timer.Stop();Workspace.HidePanels();
+            timer.Stop();updatesStop.Cancel();Workspace.HidePanels();
             if(CanRelease || !disconnect.IsCompleted){
                 e.Cancel=true;Hide();
                 await Task.Yield();
@@ -179,7 +199,8 @@ sealed partial class Desk:DeckWindow {
     }
     protected override void Dispose(bool disposing){
         if(disposing){
-            loadingAudio?.Cancel();importCancel?.Cancel();
+            loadingAudio?.Cancel();importCancel?.Cancel();sendWait?.Cancel();
+            if(!IsDisposed){updatesStop.Cancel();updatesStop.Dispose();}
             CloseOutput();clock.Dispose();tempoPreview.Dispose();modes.Dispose();
             timer.Dispose();Workspace?.Dispose();
         }
@@ -193,6 +214,7 @@ sealed partial class Desk:DeckWindow {
         UpdateInfo(info with{Operation=title,Detail=msg});
     }
     internal void CancelTransfer(bool unplugged=false){
+        sendWait?.Cancel();
         if(Sending){
             active?.Cancel();
             Restore("ZATRZYMUJĘ",unplugged?"Utracono łączność USB.":"Kończę bieżącą pozycję…");
@@ -214,19 +236,27 @@ sealed partial class Desk:DeckWindow {
     async Task TransferCore(RecoveryStep next,UsbNode? target,bool continuing){
         if(WritingAudio || Importing)return;
         if(InProgress){CancelTransfer();return;}
+        sendWait?.Cancel();
         if(CheckWorkerRelease())return;
         if(RestartPending){
             next=RecoveryStep.None;
             Log("Restart USB nadal trwa w Windows. Ponawiam tylko odbiór MIDI.");
         }
-        if(!continuing && Unsaved && MessageBox.Show(this,T("Zastąpić niezapisaną bibliotekę po udanym pobraniu?"),
-            "VolcaDesk",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+        if(!continuing && Unsaved){
+            var replace=new PromptButton(T("Zastąp"));
+            var cancel=new PromptButton(T("Anuluj"));
+            if(ShowPrompt(new PromptPage{
+                Heading=T("Zastąpić niezapisaną bibliotekę po udanym pobraniu?"),
+                Text=T("Zapisz bibliotekę na komputerze, jeśli chcesz zachować bieżące zmiany."),
+                Buttons={replace,cancel},DefaultButton=cancel
+            })!=replace)return;
+        }
         using var cts=new CancellationTokenSource();active=cts;
         CancelOpen();StopAudio();preview=false;
         var token=cts.Token;
         listing=null;recoveryUsed=false;releaseAfterSpace=false;
         var attempt=openingAttempt=new Receiver.Opening();
-        retryPending=false;nextRecovery=next;transferDevice=target;
+        uploadBlocked=retryPending=false;nextRecovery=next;transferDevice=target;
         Workspace.RefreshReceiveButtons();
         deadline=Environment.TickCount64+ConnectLimitMs;
         error=false;
@@ -334,16 +364,15 @@ sealed partial class Desk:DeckWindow {
         else if(connectionError && nextRecovery!=RecoveryStep.None)await Recover(nextRecovery,transferDevice);
     }
     bool ConfirmClose(){
-        var save=new TaskDialogButton(T("Zapisz"));
-        var discard=new TaskDialogButton(T("Nie zapisuj"));
-        var choice=ShowPrompt(new TaskDialogPage{
+        var save=new PromptButton(T("Zapisz"));
+        var discard=new PromptButton(T("Nie zapisuj"));
+        var choice=ShowPrompt(new PromptPage{
             Caption="VolcaDesk",
             Heading=T("Czy zapisać zmiany przed zamknięciem programu?"),
             Text=workingPath==null?T("Biblioteka nie ma zapisanej kopii na komputerze."):
                 $"{T("Zapisz zmiany w bibliotece")} {Path.GetFileName(workingPath)}. {T("Zapis na dysku nie zmienia Volki.")}",
-            Icon=TaskDialogIcon.Warning,
-            Buttons={save,discard,new TaskDialogButton(T("Anuluj"))},
-            DefaultButton=save,AllowCancel=true
+            Buttons={save,discard,new PromptButton(T("Anuluj"))},
+            DefaultButton=save
         });
         return choice==discard || (choice==save && SaveBank());
     }
@@ -365,6 +394,7 @@ sealed partial class Desk:DeckWindow {
             if(create)bank.Save(path!);
             else bank.UpdateFile(path!,overwrite?.Local??savedBank!,overwrite?.FileHash);
             RememberCopy(bank,path!);error=false;
+            if(create)Workspace.Explorer.RefreshLibrary(path!);
             UpdateInfo(info with{Operation="ZAPISANO",Detail=Path.GetFileName(path!)});
             return true;
         }catch(Exception e) when(BankCopies.FileError(e)){
@@ -372,9 +402,9 @@ sealed partial class Desk:DeckWindow {
             string message=!create && e is InvalidDataException
                 ?"Plik zmienił się lub jest uszkodzony. Zachowano oryginał.":e.Message;
             error=true;UpdateInfo(info with{Operation="BŁĄD ZAPISU",Detail=message});
-            ShowPrompt(new TaskDialogPage{Caption="VolcaDesk",Heading=T("Nie zapisano biblioteki"),
+            ShowPrompt(new PromptPage{Caption="VolcaDesk",Heading=T("Nie zapisano biblioteki"),
                 Text=T(message)+"\n"+T("Zachowano zmiany w pamięci. Wybierz Zapisz jako… (Ctrl+Shift+S), żeby utworzyć osobny plik."),
-                Icon=TaskDialogIcon.Warning,Buttons={TaskDialogButton.OK}});
+                Buttons={PromptButton.OK}});
             return false;
         }
     }
@@ -385,7 +415,7 @@ sealed partial class Desk:DeckWindow {
                 try{if(CanRelease && Settings.ReadDebug(SettingsPath).EnableMidiReleaseShortcut)_=ReleaseMidi();}
                 catch(Exception ex) when(ex is IOException or InvalidDataException or UnauthorizedAccessException){Log(ex.Message);}
                 return true;
-            case Keys.Escape when !Importing && !InProgress:
+            case Keys.Escape when !Importing && !InProgress && !WaitingToSend:
                 StopAudio();preview=false;
                 return true;
         }

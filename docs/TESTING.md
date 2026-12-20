@@ -10,15 +10,23 @@ To investigate a suspicious sample, keep the original library and listen to the 
 
 With 0.2.61, disconnecting the USB cable and plugging into a different port brought the connection status back. The next download completed without restarting the app. In another session with 0.2.62, a stalled read succeeded after a confirmed shared hub restart. I haven't isolated the cause of the stall. The earlier hub prompt in 0.2.63 and 0.2.64 was tested with simulated devices.
 
-## Offline tests for 0.2.65
+On a Windows 11 PC with the KORG USB-MIDI driver, the Volca was visible over USB but sent no identification bytes. I followed [KORG's guidance](https://www.korg.com/us/news/2026/0312/) and switched to the built-in Microsoft driver. On the same hub, the first read needed one more identification request. The next session got a reply on the first try. This is one setup and can't establish what caused every earlier stall.
+
+After a transfer from 0.2.69, the 0.2.70 reader checked all 200 slots and read 16 stored patterns. It read each of the 13 occupied slots twice. Every pair of headers and audio buffers matched. The saved library also matched the download when reopened. This checks repeatability. It can't tell whether the sounds matched the original files before transfer.
+
+## Offline tests for 0.2.70
+
+- [Quick step editing](../tests/PatternSelectionTests.cs) checks all 160 grid squares at three sizes, toggling hits during playback, switching steps off without erasing hits, group edits, drag cancellation and undo. Empty patterns leave the Library selection and scroll position alone.
+- [Opening a library](../tests/OpenLibraryTests.cs) checks the menu, Explorer, a second launch from Windows, paths with spaces and Unicode, pending changes and invalid files. [Update checks](../tests/UpdateTests.cs) exercise beta version ordering, offline release notes and the About dialog.
+- [MIDI timeouts](../tests/ReplyTimeoutTests.cs) cover a silent first identification, late and partial replies, cancellation and missing write acknowledgements. [Send recovery](../tests/UploadRecoveryTests.cs) checks a slow USB restart, a busy port, changing devices and a fresh confirmation before writing.
 
 - [Library and pattern undo](../tests/LibraryUndoTests.cs) covers group deletion, restoring a trimmed sound and its edit history, renaming, moving across slot 199, pattern edits between moves, shortcuts in all seven windows and clearing history on download.
 - [Multi-selection](../tests/MultiSelectionTests.cs) covers batch placement, overwriting and skipping occupied slots, folder order, moving groups, independent undo, a simulated Recycle Bin, cancellation and WAV exports. A separate Windows test moved two of three generated WAVs to the actual Recycle Bin and restored both with Ctrl+Z. All three files matched their original bytes.
 - [Pattern and track groups](../tests/PatternSelectionTests.cs) covers range selection, moving tracks with automation, editing hits and levels, clearing rows and restoring a group with one undo.
-- [Writing to the instrument](../tests/UploadTests.cs) uses a simulated Volca. Tests cover separate and combined transfers, memory limits, the native confirmation dialog and slots marked for clearing. With **Send all**, a conflict in a pattern stopped the transfer before the first sample write. A sample readback mismatch prevented the pattern writes. When the simulated device rejected the last of three changes, retrying sent only that last pattern. Esc let the current sample finish and left the patterns pending.
+- [Writing to the instrument](../tests/UploadTests.cs) uses a simulated Volca. Tests cover separate and combined transfers, memory limits, the themed confirmation dialog and slots marked for clearing. With **Send all**, a conflict in a pattern stopped the transfer before the first sample write. A sample readback mismatch prevented the pattern writes. When the simulated device rejected the last of three changes, retrying sent only that last pattern. Esc let the current sample finish and left the patterns pending.
 - [USB recovery](../tests/RecoveryTests.cs) uses simulated devices and failures. It checks port changes, a stalled MIDI start, retrying without a reset, and confirmation before restarting a shared hub. The tests do not restart real USB hardware.
 - Earlier builds also ran file round trips on copies of seven local reference libraries. Their source files and test copies had unchanged SHA-256 checksums after the run. The recordings are private and are unnecessary for the default tests.
-- A separate installer test exercised all five languages, automatic selection, reinstallation and removal. See [build instructions](BUILD.md).
+- A separate installer test exercised all five languages, automatic selection, reinstallation and removal. It checked the driver warning with simulated KORG driver and tools entries and a Microsoft-only configuration. See [build instructions](BUILD.md).
 
 ## Things I would still be careful with
 
@@ -28,7 +36,7 @@ With 0.2.61, disconnecting the USB cable and plugging into a different port brou
 
 **Explorer Delete affects real files.** Use Ctrl+Z in the same folder during the same session while the files are still in the Windows Recycle Bin. If a new file occupies the original name, move or rename it before retrying. Unsaved edits in Waveform are outside the restored file.
 
-**USB recovery can affect other apps.** A failed download can trigger automatic recovery. VolcaDesk can request a restart of the MIDI connection, the Volca USB device or an external hub when the Volca appears to be its only device. A shared hub needs confirmation. A device list can be incomplete. Windows may show an elevation prompt. Other apps stay open but may need their MIDI input or output selected again.
+**USB recovery can affect other apps.** A stall opening MIDI before a download or send can trigger recovery. VolcaDesk can request a restart of the MIDI connection, the Volca USB device or an external hub when the Volca appears to be its only device. A shared hub needs confirmation. A device list can be incomplete. Windows may show an elevation prompt. Other apps stay open but may need their MIDI input or output selected again.
 
 **Playback is a preview.** The desktop mix and timing can differ from the hardware. Reverb, filtering, envelopes and Motion are not fully reproduced. Pattern WAV export is one cycle of the local mix.
 

@@ -1,6 +1,42 @@
 namespace VolcaDesk;
 
+sealed partial class SampleWindow {
+    internal int FirstVisibleSlot=>First;
+}
+
 sealed partial class PatternWindow {
+    internal void ClickGrid(int part,int step,bool right=false,int end=-1,bool abandon=false){
+        var button=right?MouseButtons.Right:MouseButtons.Left;
+        MouseEventArgs At(int i){
+            var r=GridRect(TrackArea(part),i);
+            return new(button,1,(int)Math.Round((r.X+r.Width/2)*ScaleUI),(int)Math.Round((r.Y+r.Height/2)*ScaleUI),0);
+        }
+        OnMouseDown(At(step));
+        if(end>=0)OnMouseMove(At(end));
+        if(abandon)Capture=false;
+        OnMouseUp(At(end<0?step:end));
+        OnMouseLeave(EventArgs.Empty);Application.DoEvents();
+        Library.Check(!Capture && gridDraft==null && down==0 && !patternMenu.Visible,"Gest na siatce nie został zakończony");
+    }
+    internal void CheckGridLayout(){
+        var initial=Bounds;
+        foreach(float scale in new[]{.7f,1f,1.3f}){
+            Size=SizeAt(scale);
+            for(int part=0;part<10;part++)for(int s=0;s<16;s++){
+                var cell=GridRect(TrackArea(part),s);
+                int x=(int)(Math.Round((cell.X+cell.Width/2)*ScaleUI)/ScaleUI);
+                int y=(int)(Math.Round((cell.Y+cell.Height/2)*ScaleUI)/ScaleUI);
+                Library.Check(HitBody(x,y)==GridBase+16*part+s && GridPad(cell.Right,y)==null,
+                    $"Pozycja pada {scale}, {part}, {s}");
+            }
+        }
+        Bounds=initial;
+    }
+    internal void CheckPlayheadPad(){
+        int line=HeadX();
+        Library.Check(line>=Grid && line<Step(1) && HitBody(line,TrackTop-6)==Timeline &&
+            HitBody(line,GridRect(TrackArea(0),0).Top+7)==GridBase,"Kreska odtwarzania zasłoniła pad lub oś czasu");
+    }
     internal void ClickPatternRow(int i,Keys keys=Keys.None,bool track=false){
         var old=SelectionKeys;
         SelectionKeys=()=>keys;
@@ -21,7 +57,125 @@ sealed partial class PatternEditor {
 }
 
 static partial class Tests {
+    static void QuickGridTests(){
+        using var io=new Fixture();
+        io.source.Patterns[0]=Library.BlankPattern();
+        io.source.Patterns[1]=Library.BlankPattern();
+        var wire=new RecordingVolca(io);
+        using var form=new Desk{ProbeUsb=(_,_)=>null,OpenPort=_=>wire,OpenAudio=()=>new OutputStub()};
+        form.Show();Application.DoEvents();
+        var read=form.Transfer();Until(()=>read.IsCompleted);read.GetAwaiter().GetResult();
+        var ws=form.Workspace;
+        var list=ws.Patterns;
+        var editor=ws.Editor;
+        Library Bank()=>form.PendingBank!;
+        var start=Bank();
+        const Keys undo=Keys.Control|Keys.Z;
+        list.CheckGridLayout();
+        list.ClickGrid(9,15);
+        Library.Check(!editor.Visible && editor.Part==9 && Bank().GetTrack(0,9).Steps==0x8000 &&
+            Bank().ActiveSteps(0)==65535 && form.CanSend(true) && !form.CanSend(false),"Pad 16 w tracku 10 bez otwierania edytora");
+        list.ClickGrid(3,15,true);
+        Library.Check(Bank().ActiveSteps(0)==0x7fff && Bank().GetTrack(0,9).Steps==0x8000,"Wyłączenie kroku zachowuje uderzenie");
+        list.ClickGrid(0,15,true);
+        list.ClickGrid(9,15);
+        Library.Check(Bank().SameContents(start) && !form.Changes.Any,"Powrót do oryginału");
+        list.ClickGrid(0,0,false,15,abandon:true);
+        Library.Check(Bank().SameContents(start),"Przerwane malowanie");
+        list.ClickGrid(1,10,false,6);
+        Library.Check(Bank().GetTrack(0,1).Steps==0x7c0 && !editor.Visible,"Malowanie kroków wstecz");
+        list.Press(undo);
+        Library.Check(Bank().SameContents(start),"Jedno Ctrl+Z cofa gest");
+        form.SelectSound(true,0);form.PlaySound();
+        list.CheckPlayheadPad();
+        list.ClickGrid(0,0);
+        Library.Check(form.Audio.Head.State==Transport.Playing && !form.Audio.Scrubbing &&
+            Bank().GetTrack(0,0).Steps==1 && !editor.Visible,"Kliknięcie pada podczas odtwarzania");
+        list.Press(undo);
+        form.StopAudio();
+        list.ClickPatternRow(0,track:true);
+        list.ClickPatternRow(2,Keys.Control,true);
+        list.ClickGrid(0,0,false,3);
+        Library.Check(editor.Visible && editor.Part==0 && Bank().GetTrack(0,0).Steps==15 && Bank().GetTrack(0,2).Steps==15 &&
+            Bank().GetTrack(0,1).Steps==0,"Edycja grupy tracków w siatce");
+        editor.Press(undo);
+        list.ClickPatternRow(0);list.ClickPatternRow(1,Keys.Shift);
+        list.ClickGrid(5,7,false,8);
+        Library.Check(Bank().GetTrack(0,5).Steps==384 && Bank().GetTrack(1,5).Steps==384 &&
+            form.Changes.Indices(true).SequenceEqual([0,1]),"Edycja grupy patternów");
+        list.ClickGrid(2,7,true,8);
+        Library.Check(Bank().ActiveSteps(0)==0xfe7f && Bank().ActiveSteps(1)==0xfe7f,"Aktywne kroki w grupie");
+        list.Press(undo);list.Press(undo);
+        Library.Check(Bank().SameContents(start) && wire.Messages.Count==0 && !form.Changes.Any,"Lista i edytor współdzielą historię");
+        form.MarkSaved();form.Close();Until(()=>form.IsDisposed);
+        Console.WriteLine("OK quick hits in list, 160 cells at three sizes, playback, right-click active steps, drag both ways, groups, cancel, undo");
+    }
+    static void EmptyPatternNavigationTests(){
+        using var io=Example();
+        io.source.Patterns[1]=Library.BlankPattern();
+        io.source.Patterns[2][Library.PartOffset(0)]=70; // Rytm jest, ale slot nie zawiera nagrania.
+        io.source.Patterns[2][Library.PartOffset(1)]=0;
+        var wire=new RecordingVolca(io);
+        using var form=new Desk{
+            OpenPort=_=>wire,OpenAudio=()=>new OutputStub(),ProbeUsb=(_,_)=>null,
+            ShowPrompt=p=>p.Buttons.Single(b=>b.Text=="Usuń z biblioteki")
+        };
+        form.Show();Application.DoEvents();
+        var read=form.Transfer();Until(()=>read.IsCompleted);read.GetAwaiter().GetResult();
+        var ws=form.Workspace;
+        var list=ws.Patterns;
+        var samples=ws.Samples;
+        var editor=ws.Editor;
+        list.ClickPatternRow(0);
+        samples.SelectSlots([157,199],199);
+        int first=samples.FirstVisibleSlot;
+        void Stayed(string why)=>Library.Check(first>0 && samples.FirstVisibleSlot==first &&
+            samples.Selection==199 && samples.SelectedSlots.SequenceEqual([157,199]),why);
+        list.ClickPatternRow(1);
+        Stayed("Pusty pattern przeniósł Bibliotekę na 000");
+        Library.Check(list.Index==1 && form.Audio.Head.Pattern && editor.Visible,"Wybór pustego patternu");
+        list.Press(Keys.Control|Keys.Up);
+        Stayed("Przesunięcie pustego patternu zmieniło pozycję Biblioteki");
+        list.Press(Keys.Control|Keys.Z);
+        Stayed("Cofnięcie przesunięcia pustego patternu zmieniło pozycję Biblioteki");
+        list.ClickPatternRow(1,track:true);
+        Stayed("Nieużywany track 02 wybrał nagranie 001");
+        Library.Check(editor.Part==1,"Wybór tracku w edytorze");
+        editor.ChoosePart(0);
+        editor.Press(Keys.Right);
+        Stayed("Strzałka do patternu z brakującym nagraniem zmieniła zaznaczenie");
+        list.ClickPatternRow(0,track:true);
+        list.Press(Keys.Enter);
+        Stayed("Track bez nagrania przesunął listę");
+        Library.Check(form.Audio.Head.Pattern && form.Audio.Head.State==Transport.Stopped,"Odtwarzanie pustego tracku");
+        editor.ChoosePart(1);
+        Library.Check(samples.FirstVisibleSlot==0 && samples.Selection==0,"Track z nagraniem w slocie 000");
+        list.ClickPatternRow(1);
+        editor.ChoosePart(0);
+        samples.SelectSlots([157,199],199);
+        editor.Press(Keys.Space);
+        editor.ChoosePart(1);
+        Stayed("Pusty track w czasie odtwarzania");
+        form.StopAudio();
+        list.Press(Keys.Left);
+        samples.SelectSlots([157,199],199);
+        list.Press(Keys.Delete);
+        Stayed("Wyczyszczenie patternu zmieniło pozycję Biblioteki");
+        editor.Close();ws.ApplySettings(UiLanguage.Polish,ws.Theme,true,false);
+        list.ClickPatternRow(0,track:true);
+        Stayed("Pusty track z wyłączonym otwieraniem edytora");
+        form.DropOnPattern(0,0,0);
+        samples.SelectSlots([157,199],199);
+        list.ClickPatternRow(0,track:true);
+        Library.Check(samples.Selection==0 && samples.FirstVisibleSlot==0 && wire.Messages.Count==0,
+            "Ręcznie przypisany sampel 000 bez uderzeń");
+        form.MarkSaved();form.Close();Until(()=>form.IsDisposed);
+        Console.WriteLine("OK empty pattern and missing sample preserve library scroll and selection, valid slot 000 still follows");
+    }
+
     static void PatternSelectionTests(string? preview){
+        QuickGridTests();
+        EmptyPatternNavigationTests();
         using var io=Music();
         for(int p=0;p<10;p++){
             int at=Library.PartOffset(p);

@@ -41,24 +41,26 @@ sealed partial class PatternWindow {
                 Workspace.Editor.OpenTrack(parts.Current,activate:editor);
             else{
                 Workspace.Editor.Part=parts.Current;
-                Workspace.Samples.ShowSlot(Bank.GetTrack(Index,parts.Current).Slot);
+                if(Workspace.Main.TrackSample(Index,parts.Current) is int slot)Workspace.Samples.ShowSlot(slot);
             }
             if(!editor && Visible && !ContainsFocus)Activate();
         }
         Workspace.Editor.Sync();Invalidate();
     }
     internal void FocusDrop(int index,int part){
-        FocusPattern(index);
+        Index=index;
         TrackColumn=true;
         patterns.Single(index);parts.Single(part);Workspace.Editor.Part=part;
         Workspace.Editor.Sync();Invalidate();
     }
-    internal void RestoreMarks(bool tracks,int[] rows,int focus){
+    internal void RestoreMarks(int index,bool tracks,int[] rows,int focus){
+        // Po przeniesieniu lub cofnięciu dopiero nowy pattern wskaże właściwy sampel.
+        Index=index;
         TrackColumn=tracks;
         if(tracks){
             patterns.Single(Index);parts.Set(rows,focus);Workspace.Editor.Part=focus;
         }else{
-            patterns.Set(rows,focus);parts.Single(-1);FocusPattern(focus);
+            patterns.Set(rows,focus);parts.Single(-1);
         }
         Workspace.Editor.Sync();Invalidate();
     }

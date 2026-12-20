@@ -94,8 +94,7 @@ sealed partial class Desk {
         }
         if(selection is {} marks){
             if(!marks.Tracks)index=marks.Focus;
-            else Workspace.Patterns.Follow(index);
-            Workspace.Patterns.RestoreMarks(marks.Tracks,marks.Rows,marks.Focus);
+            Workspace.Patterns.RestoreMarks(index,marks.Tracks,marks.Rows,marks.Focus);
         }
         if(!changed && !imported){Workspace.Editor.Invalidate();return;}
         if(imported)RememberSlots(additions!.Keys.ToArray());
@@ -119,7 +118,7 @@ sealed partial class Desk {
         pending=next;currentCopy=null;
         Workspace.Samples.UpdateBank(next);
         Workspace.Patterns.SetBank(next);
-        if(Workspace.Editor.Visible)Workspace.Samples.Follow(next.GetTrack(index,Workspace.Editor.Part).Slot);
+        Workspace.Patterns.FollowEditorSample(index);
         preview=!clear;error=false;
         RefreshChanges();RefreshSound();
         UpdateInfo(new(216,"EDYCJA",group.Length>1?$"{T("PATTERNY")} × {group.Length}   •   {T("Ctrl+S zapisuje bibliotekę.")}":

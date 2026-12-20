@@ -9,13 +9,18 @@ sealed partial class Library {
 }
 
 sealed partial class Desk {
+    // Pusty pattern również zawiera numery 000–009. Ręczne przypisanie
+    // domyślnego numeru oznacza, że użytkownik wybrał nagranie świadomie.
+    internal int? TrackSample(int index,int part){
+        if(pending==null)return null;
+        int slot=pending.GetTrack(index,part).Slot;
+        if(pending.Slots[slot].Pcm.Length==0)return null;
+        if((assignedParts[index]&(1<<part))==0 && pending.DefaultPart(index,part))return null;
+        return slot;
+    }
     internal int FirstFreePart(int index){
         if(pending==null)return -1;
-        for(int part=0;part<10;part++){
-            var track=pending.GetTrack(index,part);
-            if(pending.Slots[track.Slot].Pcm.Length==0 ||
-                ((assignedParts[index]&(1<<part))==0 && pending.DefaultPart(index,part)))return part;
-        }
+        for(int part=0;part<10;part++)if(TrackSample(index,part)==null)return part;
         return -1;
     }
     internal void AssignSlot(int index,int part,int slot){

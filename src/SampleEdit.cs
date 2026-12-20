@@ -57,8 +57,7 @@ sealed partial class WaveWindow:DeckWindow {
     Library? mixBank;
     int mixTempo,mixIndex;
     byte[] mix=[];
-    internal void SetBank(Library bank,bool local=false){
-        Player.Changes.Reset(bank,local);
+    internal void SetBank(Library bank){
         originals=bank.Slots.ToArray();
         edits=originals.Select(s=>new SampleEdit(s)).ToArray();
         undo.Clear();mixBank=null;mix=[];data=[];draft=null;

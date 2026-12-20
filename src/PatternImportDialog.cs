@@ -1,9 +1,8 @@
 namespace VolcaDesk;
 
-sealed partial class PatternImportDialog:Form {
+sealed partial class PatternImportDialog:SkinnedDialog {
     readonly Workspace ws;
     readonly PatternDraft draft;
-    readonly Font strong;
     readonly Color accent;
     readonly Label file,summary,stats,usage,notice;
     readonly ComboBox pages;
@@ -11,43 +10,32 @@ sealed partial class PatternImportDialog:Form {
     readonly Button[] files=new Button[10];
     readonly Panel[] pads=new Panel[10];
     readonly Button choose,apply,demo;
-    readonly CheckBox accept=new();
+    readonly CheckBox accept;
     MidiPattern? midi;
     bool updating;
     CancellationTokenSource? loading;
     internal PatternTake? Result {get;private set;}
-    internal Func<TaskDialogPage,TaskDialogButton> Confirm;
+    internal Func<PromptPage,PromptButton> Confirm;
     internal Func<OpenFileDialog,DialogResult> Pick;
     string T(string key)=>ws.T(key);
     string F(string key,params object[] args)=>string.Format(T(key),args);
-    internal PatternImportDialog(Workspace workspace,Library bank,int index){
+    internal PatternImportDialog(Workspace workspace,Library bank,int index):base(workspace.Theme,workspace.Language){
         ws=workspace;
+        accept=new DeckCheck(Skin);
         draft=new(bank,index);
-        Confirm=p=>TaskDialog.ShowDialog(this,p);
+        Confirm=p=>PromptDialog.Ask(this,ws,p);
         Pick=d=>d.ShowDialog(this);
         SuspendLayout();
-        AutoScaleDimensions=new(96,96);
-        AutoScaleMode=AutoScaleMode.Dpi;
-        Font=SystemFonts.MessageBoxFont!;
-        strong=new(Font,FontStyle.Bold);
-        ShowInTaskbar=ShowIcon=MaximizeBox=MinimizeBox=false;
-        FormBorderStyle=FormBorderStyle.FixedDialog;
-        StartPosition=FormStartPosition.CenterParent;
-        AutoScroll=true;
-        BackColor=SystemColors.Window;
-        ForeColor=SystemColors.WindowText;
         ClientSize=new(784,600);
-        Text="VolcaDesk   •   "+T("Importuj pattern… (beta)");
-        bool winamp=ws.Theme==Appearance.Winamp;
-        accent=winamp?Color.FromArgb(146,235,112):Color.FromArgb(205,54,57);
+        accent=Skin.Winamp?Skin.Text:Skin.Accent;
         string name=bank.PatternName(index);
         var title=Line($"   PTN {index+1:00}   •   {(name==""?T("(bez nazwy)"):name)}",0,0,500,43,true);
-        title.BackColor=winamp?Color.FromArgb(35,37,62):Color.FromArgb(39,40,43);
-        title.ForeColor=Color.White;
+        title.BackColor=Skin.Stripe;
+        title.ForeColor=Skin.Text;
         var badge=Line("MIDI    /    16 × 10    /    BETA     ",500,0,284,43,true);
         badge.TextAlign=ContentAlignment.MiddleRight;
         badge.BackColor=title.BackColor;
-        badge.ForeColor=winamp?accent:Color.White;
+        badge.ForeColor=Skin.Accent;
         Line("",0,43,784,3).BackColor=accent;
         choose=Key(T("Wybierz MIDI…"),16,55,138);
         choose.Click+=async (_,_)=>await Browse(true);
@@ -95,41 +83,46 @@ sealed partial class PatternImportDialog:Form {
         demo=Key(T("Wczytaj przykład MIDI"),16,482,208,27);
         demo.Click+=async (_,_)=>await Browse(true,example:true);
         notice=Line("",16,510,752,25,true);
-        Line("",0,540,784,1).BackColor=SystemColors.ControlDark;
-        Line(T("Tylko rytm. Bez tempa, dynamiki i długości nut."),16,551,412,35);
-        apply=Key(F("Zastąp pattern {0:00}",index+1),440,551,201,35);
+        Line("",0,540,784,1).BackColor=Skin.Line;
+        Line(T("Tylko rytm. Bez tempa, dynamiki i długości nut."),153,551,397,35).ForeColor=Skin.Muted;
+        apply=Key(F("Zastąp pattern {0:00}",index+1),559,551,209,35,true);
         apply.Click+=(_,_)=>{
             if(!apply.Enabled || !draft.Ready)return;
             Result=draft.Build();
             DialogResult=DialogResult.OK;
         };
-        var cancel=Key(T("Anuluj"),648,551,120,35);
+        var cancel=Key(T("Anuluj"),16,551,120,35);
         cancel.DialogResult=DialogResult.Cancel;
+        // Przewijaj tylko zawartość na mniejszych ekranach, pozostawiając pasek okna pod ręką.
+        var viewport=new Panel{Dock=DockStyle.Fill,AutoScroll=true};
+        viewport.Controls.AddRange(Controls.Cast<Control>().ToArray());
+        Controls.Add(viewport);
         CancelButton=cancel;
+        Frame(T("Importuj pattern… (beta)"));
         UpdateView();
         ResumeLayout();
     }
     protected override void Dispose(bool disposing){
-        if(disposing){loading?.Cancel();strong.Dispose();}
+        if(disposing)loading?.Cancel();
         base.Dispose(disposing);
     }
     Label Line(string text,int x,int y,int width,int height,bool bold=false){
         var line=new Label{Bounds=new(x,y,width,height),Text=text,UseMnemonic=false,AutoEllipsis=true,
-            TextAlign=ContentAlignment.MiddleLeft,Font=bold?strong:Font};
+            TextAlign=ContentAlignment.MiddleLeft,Font=bold?Strong:Font};
         Controls.Add(line);return line;
     }
-    Button Key(string text,int x,int y,int width,int height=29){
-        var key=new Button{Bounds=new(x,y,width,height),Text=text,UseVisualStyleBackColor=true};
+    Button Key(string text,int x,int y,int width,int height=29,bool primary=false){
+        var key=new DeckKey(Skin,primary){Bounds=new(x,y,width,height),Text=text};
         Controls.Add(key);return key;
     }
     ComboBox List(int x,int y,int width,string name){
-        var list=new ComboBox{Bounds=new(x,y,width,24),DropDownStyle=ComboBoxStyle.DropDownList,
+        var list=new DeckList(Skin){Bounds=new(x,y,width,24),
             AccessibleName=name,MaxDropDownItems=14,IntegralHeight=false};
         Controls.Add(list);return list;
     }
     void DrawSteps(Graphics g,Size size,int mask){
         using var on=new SolidBrush(accent);
-        using var off=new SolidBrush(Color.FromArgb(79,80,85));
+        using var off=new SolidBrush(Skin.Line);
         int unit=size.Width-18;
         for(int i=0;i<16;i++){
             int x=3+4*(i/4);
@@ -187,7 +180,7 @@ sealed partial class PatternImportDialog:Form {
         bool over=size>DiskClip.Limit || added>draft.Free.Length;
         usage.Text=F("Biblioteka po konwersji   {0}     •     Nowe / wolne sloty   {1}",DeviceCapacity.Usage(size),Count(added,draft.Free.Length));
         if(size>DiskClip.Limit)usage.Text+="     •     "+DeviceCapacity.Excess(size,false,ws.Language);
-        usage.ForeColor=over?Color.Firebrick:SystemColors.WindowText;
+        usage.ForeColor=over?Skin.Alert:Skin.Text;
         bool warn=steps>16 || omitted>0 || rounded>0 || merged>0;
         demo.Visible=midi==null;
         demo.Enabled=!busy;
@@ -198,7 +191,7 @@ sealed partial class PatternImportDialog:Form {
             rows.Length==0?T("Wybierz przynajmniej jedną partię MIDI."):
             draft.Missing?T("Przypisz sampel do każdego wybranego tracku."):
             T("Import zastąpi 10 tracków i ich ustawienia w pamięci. Nazwa patternu zostanie zachowana.");
-        notice.ForeColor=over?Color.Firebrick:SystemColors.ControlText;
+        notice.ForeColor=over?Skin.Alert:Skin.Text;
         apply.Enabled=!busy && draft.Ready && (!warn || accept.Checked);
         updating=false;
     }
@@ -234,12 +227,12 @@ sealed partial class PatternImportDialog:Form {
                         sample=await Task.Run(()=>DiskClip.Read(path,token,allowConversion:false).Original,token);
                     }catch(DiskClip.ConversionRequired){
                         token.ThrowIfCancellationRequested();
-                        var convert=new TaskDialogButton(T("Konwertuj"));
-                        var cancel=new TaskDialogButton(T("Anuluj"));
-                        if(Confirm(new TaskDialogPage{
+                        var convert=new PromptButton(T("Konwertuj"));
+                        var cancel=new PromptButton(T("Anuluj"));
+                        if(Confirm(new PromptPage{
                             Caption="VolcaDesk",Heading=T("Przekonwertować nagranie dla Volki?"),
                             Text=Path.GetFileName(path)+"\n"+T("Mono, 31 250 Hz, PCM 16 bit. Oryginał pozostanie bez zmian."),
-                            Buttons={convert,cancel},DefaultButton=cancel,AllowCancel=true
+                            Buttons={convert,cancel},DefaultButton=cancel
                         })!=convert)return;
                         sample=await Task.Run(()=>DiskClip.Read(path,token).Original,token);
                     }
@@ -254,8 +247,8 @@ sealed partial class PatternImportDialog:Form {
             if(!token.IsCancellationRequested){
                 string message=T(ex.Message);
                 if(sequence && ex.Message!=MidiPattern.ExportHelp)message+="\n\n"+T(MidiPattern.ExportHelp);
-                Confirm(new TaskDialogPage{Caption="VolcaDesk",Heading=T("Nie można zaimportować pliku"),Text=message,
-                    Icon=TaskDialogIcon.Warning,Buttons={TaskDialogButton.OK}});
+                Confirm(new PromptPage{Caption="VolcaDesk",Heading=T("Nie można zaimportować pliku"),Text=message,
+                    Buttons={PromptButton.OK}});
             }
         }finally{
             loading=null;

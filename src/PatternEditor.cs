@@ -58,11 +58,12 @@ sealed partial class PatternEditor:DeckWindow {
     internal void OpenTrack(int part,bool activate=true){
         Part=part;
         Sync();
-        int slot=SlotNo;
-        if(Player.Audio.Head is {Pattern:true,State:not Transport.Stopped}){
-            if(!Workspace.Samples.Visible || Workspace.Samples.RolledUp)Workspace.Samples.Reveal();
-            Workspace.Samples.Follow(slot);
-        }else Workspace.Samples.ShowSlot(slot);
+        if(Player.TrackSample(Index,part) is int slot){
+            if(Player.Audio.Head is {Pattern:true,State:not Transport.Stopped}){
+                if(!Workspace.Samples.Visible || Workspace.Samples.RolledUp)Workspace.Samples.Reveal();
+                Workspace.Samples.Follow(slot);
+            }else Workspace.Samples.ShowSlot(slot);
+        }
         Patterns.Invalidate();
         Reveal(activate);
     }
@@ -210,14 +211,7 @@ sealed partial class PatternEditor:DeckWindow {
         }else base.OnMouseUp(e);
         if(edit==null)return;
         if(id>=Hits){
-            // Prawy przycisk zmienia maskę całego patternu, niezależnie od liczby tracków.
-            Change((p,pos)=>{
-                int at=global?8:pos+2;
-                for(int i=0;i<2;i++){
-                    int mask=(painted>>(8*i))&255;
-                    p[at+i]=(byte)(paintOn?p[at+i]|mask:p[at+i]&~mask);
-                }
-            });
+            Patterns.PaintSteps(painted,paintOn,global);
         }else if(id is >=Level and <=Speed)AdjustGroup(id,Value(edit,id)-Value(Data,id));
     }
 }

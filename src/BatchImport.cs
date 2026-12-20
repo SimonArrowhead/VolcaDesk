@@ -37,18 +37,18 @@ sealed partial class Desk {
             var free=Placement.Plan(bank,count,start,SlotConflict.FirstFree);
             var skip=Placement.Plan(bank,count,start,SlotConflict.Skip);
             string affected=bank.References(normal.Concat(free).Select(p=>p.Slot));
-            var first=new TaskDialogButton(T("Pierwszy wolny slot"));
-            var overwrite=new TaskDialogButton(T("Nadpisz sloty"));
-            var ignore=new TaskDialogButton(T("Pomiń"));
-            var cancel=new TaskDialogButton(T("Anuluj"));
-            var choice=ShowPrompt(new TaskDialogPage{
+            var first=new PromptButton(T("Pierwszy wolny slot"));
+            var overwrite=new PromptButton(T("Nadpisz sloty"));
+            var ignore=new PromptButton(T("Pomiń"));
+            var cancel=new PromptButton(T("Anuluj"));
+            var choice=ShowPrompt(new PromptPage{
                 Caption="VolcaDesk",Heading=$"{T("Zajęte sloty")}  •  {occupied.Length}",
                 Text=$"{T("PLIKI")}  {count}    •    START  {start:000}\n{T("Zajęte sloty")}  {SlotNumbers(occupied)}\n\n"+
                     $"{first.Text} ({free.Length})  —  {T("Szukaj dalej, po 199 od 000.")}\n"+
                     $"{overwrite.Text} ({normal.Length})  —  {T("Zastąp zajęte pozycje od miejsca upuszczenia.")}\n"+
                     $"{ignore.Text} ({skip.Length})  —  {T("Pomiń pliki przypadające na zajęte pozycje.")}"+
                     (affected==""?"":$"\n\n{T("Z tych slotów korzystają patterny")} {affected}. {T("Ich tracki zagrają nowym dźwiękiem.")}"),
-                Buttons={first,overwrite,ignore,cancel},DefaultButton=cancel,AllowCancel=true,Icon=TaskDialogIcon.Warning
+                Buttons={first,overwrite,ignore,cancel},DefaultButton=cancel
             });
             if(choice==first)result=free;
             else if(choice==ignore){result=skip;skipConflicts=true;}
@@ -59,12 +59,12 @@ sealed partial class Desk {
             return [];
         }
         if((skipConflicts?normal.Length:result.Length)<count){
-            var add=new TaskDialogButton(T("Dodaj"));
-            var cancel=new TaskDialogButton(T("Anuluj"));
-            if(ShowPrompt(new TaskDialogPage{
+            var add=new PromptButton(T("Dodaj"));
+            var cancel=new PromptButton(T("Anuluj"));
+            if(ShowPrompt(new PromptPage{
                 Caption="VolcaDesk",Heading=T("Brak miejsca na wszystkie pliki"),
                 Text=$"{T("Do dodania")}  {result.Length} / {count}\n{T("Pominięte pliki")}  {count-result.Length}",
-                Buttons={add,cancel},DefaultButton=cancel,AllowCancel=true,Icon=TaskDialogIcon.Warning
+                Buttons={add,cancel},DefaultButton=cancel
             })!=add)return [];
         }
         return result;

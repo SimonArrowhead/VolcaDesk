@@ -183,13 +183,14 @@ static partial class Tests {
             answer="Usuń z biblioteki";samples.Press(Keys.Delete);
             Library.Check(Current().Used==6 && paths.All(File.Exists) && form.SaveBank() &&
                 Current().Difference(FileAt("Test.vlcspllib"))==null,"Usuwanie w banku i zapis bez zmian na dysku źródłowym");
+            Until(()=>files.Files.Count==10 && files.Files.Count(f=>f.IsLibrary)==1);
             before=Current();
             files.ClickFile(4);files.ClickFile(6,Keys.Control);Until(()=>!form.OpeningAudio);
             Library.Check(files.SelectedPaths.SequenceEqual([paths[0],paths[2]]),"Wybór konkretnych ścieżek do usunięcia");
             answer="Anuluj";files.Press(Keys.Delete);
             Library.Check(paths.All(File.Exists) && notice.Contains("Bass.wav") && notice.Contains("Hat.wav"),"Anulowanie usunięcia plików");
             answer="Przenieś do Kosza";files.Press(Keys.Delete);
-            Until(()=>files.Files.Count==7);
+            Until(()=>files.Files.Count==8);
             Library.Check(Current()==before && trash.GetFiles().Length==2 && !File.Exists(paths[0]) &&
                 File.Exists(paths[1]) && !File.Exists(paths[2]) && form.Clip==null,"Usunięcie tylko zaznaczonych plików");
             File.WriteAllBytes(paths[2],[1,2,3]);
@@ -197,17 +198,17 @@ static partial class Tests {
             Library.Check(notice.Contains("zajęta") && !File.Exists(paths[0]) && File.ReadAllBytes(paths[2]).Length==3 &&
                 trash.GetFiles().Length==2,"Konflikt przy przywracaniu nie nadpisuje ani nie rozdziela grupy");
             File.Delete(paths[2]);
-            files.Press(undo);Until(()=>files.Files.Count==9);
+            files.Press(undo);Until(()=>files.Files.Count==10);
             Library.Check(files.SelectedPaths.SequenceEqual([paths[0],paths[2]]) && trash.GetFiles().Length==0 &&
                 paths.All(File.Exists) && Current()==before,"Cofnięcie całej grupy usuniętych plików");
-            files.Press(Keys.Delete);Until(()=>files.Files.Count==7);
+            files.Press(Keys.Delete);Until(()=>files.Files.Count==8);
             files.ClickFile(4);Until(()=>!form.OpeningAudio);
             File.AppendAllText(paths[1],"zmiana");
             files.Press(Keys.Delete);
             Library.Check(trash.GetFiles().Length==2 && File.Exists(paths[1]) && notice.Contains("zmienił się"),
                 "Ochrona pliku podmienionego na dysku");
             Until(()=>files.Files[4].Bytes==new FileInfo(paths[1]).Length);
-            files.Press(undo);Until(()=>files.Files.Count==9);
+            files.Press(undo);Until(()=>files.Files.Count==10);
             Library.Check(files.SelectedPaths.SequenceEqual([paths[0],paths[2]]) && paths.All(File.Exists),
                 "Nieudana próba nie zasłania historii poprzedniego usunięcia");
             form.Close();Until(()=>form.IsDisposed);

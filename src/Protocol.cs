@@ -32,7 +32,8 @@ sealed partial class MidiSession:IDisposable {
             }catch(Exception ex){
                 Disconnect();
                 ct.ThrowIfCancellationRequested();
-                if(channel>=0 || attempt>=3 || ex is PortOpenTimeoutException || ex is not (IOException or TimeoutException))throw;
+                if(channel>=0 || attempt>=3 || ex is PortOpenTimeoutException or MidiReplyTimeoutException ||
+                    ex is not (IOException or TimeoutException))throw;
                 report(new(0,$"PONOWIENIE {attempt+1}/3",ex.Message,0,0));
                 if(ct.WaitHandle.WaitOne(delay*attempt))ct.ThrowIfCancellationRequested();
             }
@@ -68,9 +69,21 @@ static partial class Protocol {
         if(cmd!=0x1d)bytes.Add((byte)(id>>7));
         bytes.Add(0xf7);return bytes.ToArray();
     }
-    internal static int Channel(IReceiver io,CancellationToken ct){
+    internal static int Channel(IReceiver io,CancellationToken ct,Action? retry=null){
+        ct.ThrowIfCancellationRequested();
         byte echo=(byte)Random.Shared.Next(1,127);
-        byte[] answer=io.Query([0xf0,0x42,0x50,0,echo,0xf7],2200,ct);
+        byte[] Identify()=>io.Query([0xf0,0x42,0x50,0,echo,0xf7],2200,ct);
+        byte[] answer;
+        try{answer=Identify();}
+        catch(MidiReplyTimeoutException ex) when(ex.Identity && ex.Received==0){
+            // Sterownik może zgubić pierwsze zapytanie tuż po otwarciu portów.
+            // Zmienione echo odrzuca spóźnioną odpowiedź. Ponawiamy wyłącznie odczyt modelu.
+            retry?.Invoke();
+            if(ct.WaitHandle.WaitOne(350))ct.ThrowIfCancellationRequested();
+            echo=(byte)(echo%126+1);
+            answer=Identify();
+        }
+        ct.ThrowIfCancellationRequested();
         Library.Check(answer.Length==15 && answer[0]==240 && answer[1]==66 && answer[2]==80 && answer[3]==1
             && answer[4]<16 && answer[5]==echo && answer[6]==0x2d && answer[7]==1 && answer[8]==8
             && answer[9]==0 && answer[14]==247,"Urządzenie nie potwierdziło modelu volca sample 2.");
@@ -99,7 +112,7 @@ static partial class Protocol {
             ct.ThrowIfCancellationRequested();report(new(step,title,text,bank.Used,bank.Size));
         }
         Status("ŁĄCZENIE","Sprawdzam model i kanał USB…");
-        int channel=Channel(io,ct);
+        int channel=Channel(io,ct,()=>Status("PONOWIENIE 2/2","Ponawiam identyfikację Volki…"));
         connected?.Invoke(channel);
         byte[] Read(int cmd,int i,int count){
             ct.ThrowIfCancellationRequested();

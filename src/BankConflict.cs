@@ -55,7 +55,7 @@ sealed partial class Desk {
         string summary=$"{T("Różnice względem lokalnego pliku")} ({conflict.Items.Count})";
         Log(summary);
         UpdateInfo(info with{Detail=summary});
-        using var dialog=new BankConflictDialog(conflict,Workspace.Language);
+        using var dialog=new BankConflictDialog(conflict,Workspace.Language,Workspace.Theme);
         var choice=ShowConflict(dialog);
         if(IsDisposed || !timer.Enabled || !CanSave || pending!=bank || currentCopy!=null)return;
         if(choice==DialogResult.OK)SaveBank(true);

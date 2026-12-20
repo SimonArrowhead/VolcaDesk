@@ -116,6 +116,12 @@ internal sealed class PortHost : IDisposable {
         internal bool NeedsData {get{return length!=0;}}
     }
     readonly WriteFilter filter=new WriteFilter();
+    // Osobny wynik potoku dla wysłanego zapytania bez kompletnej odpowiedzi.
+    // Liczba odebranych bajtów odróżnia ciszę od urwanej ramki.
+    internal sealed class ReplyTimeout:TimeoutException {
+        internal readonly int Received;
+        internal ReplyTimeout(int received){Received=received;}
+    }
     byte[] Query(byte[] request,int timeout,bool write){
         if(timeout<1 || timeout>800000 || !(write?filter.Accept(request):!filter.NeedsData && Allowed(request)))
             throw new InvalidDataException("Niedozwolone polecenie.");
@@ -153,8 +159,8 @@ internal sealed class PortHost : IDisposable {
                 }
             }
         }
-        if(identify)Stage("Identyfikacja / timeout "+result.Length+" B");
-        throw new IOException("Timeout. Brak pełnej odpowiedzi Volki.");
+        Stage((identify?"Identyfikacja":"SysEx "+request[6].ToString("X2"))+" / timeout "+result.Length+" B");
+        throw new ReplyTimeout((int)result.Length);
     }
     public void Dispose(){
         if(input!=IntPtr.Zero){
@@ -172,6 +178,29 @@ internal sealed class PortHost : IDisposable {
         }
         Stage("Koniec sesji");
     }
+    internal static int Serve(BinaryReader read,BinaryWriter write,Func<byte[],int,bool,byte[]> query){
+        bool retryIdentity=false;
+        while(true){
+            int len=read.ReadInt32();if(len==0)return 0;
+            bool saving=len<0;
+            if(saving)len=-len;
+            if(len<6 || len>(saving?10000000:10))throw new InvalidDataException();
+            int limit=read.ReadInt32();
+            var packet=read.ReadBytes(len);
+            if(packet.Length!=len)throw new EndOfStreamException();
+            if(retryIdentity && (saving || len!=6 || !Allowed(packet)))throw new InvalidDataException("Wymagana identyfikacja.");
+            try{
+                var data=query(packet,limit,saving);
+                retryIdentity=false;
+                write.Write(data.Length);write.Write(data);write.Flush();
+            }catch(ReplyTimeout e){
+                write.Write(-3);write.Write(e.Received);write.Flush();
+                // Po całkowitej ciszy pozwól jeszcze raz zapytać o model na tych samych portach.
+                if(retryIdentity || saving || len!=6 || e.Received!=0)return 1;
+                retryIdentity=true;
+            }
+        }
+    }
     static int Main(string[] args){
         elapsed.Start();
         trace=args.Length==1 && args[0]=="--trace";
@@ -180,18 +209,8 @@ internal sealed class PortHost : IDisposable {
         var write=new BinaryWriter(Console.OpenStandardOutput());
         var port=new PortHost();
         try{
-                port.Open();write.Write(0);write.Flush();
-                while(true){
-                    int len=read.ReadInt32();if(len==0)return 0;
-                    bool saving=len<0;
-                    if(saving)len=-len;
-                    if(len<6 || len>(saving?10000000:10))throw new InvalidDataException();
-                    int limit=read.ReadInt32();
-                    var packet=read.ReadBytes(len);
-                    if(packet.Length!=len)throw new EndOfStreamException();
-                    var data=port.Query(packet,limit,saving);
-                    write.Write(data.Length);write.Write(data);write.Flush();
-                }
+            port.Open();write.Write(0);write.Flush();
+            return Serve(read,write,port.Query);
         }catch(Exception e){
             try{write.Write(e is IOException?-1:-2);write.Write(e.Message);write.Flush();}catch(IOException){}
             return 1;

@@ -1,29 +1,63 @@
-# VolcaDesk 0.2.65 beta | volca sample 2
+# VolcaDesk 0.2.70 beta | volca sample 2
 
 Edytor sampli i patternów oraz odbiornik biblioteki przez USB dla Windows. Odczytuje 200 slotów i 16 zapisanych patternów. Tworzy i aktualizuje plik .vlcspllib. Eksperymentalna wysyłka pozwala zapisać zmienione sample i patterny w pamięci Volki razem lub osobno.
 
+**[Pobierz instalator](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.70/VolcaDesk-0.2.70-beta-win-x64-Setup.exe)** · **[Pobierz ZIP](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.70/VolcaDesk-0.2.70-beta-win-x64-Portable.zip)** · [Opis wydania i sumy kontrolne](https://github.com/SimonArrowhead/VolcaDesk/releases/tag/v0.2.70)
+
+## Co się zmieniło od publicznej wersji 0.2.65
+
+- W **Patternach i trackach** klikaj bezpośrednio na siatce. Lewy przycisk zmienia uderzenie, prawy wyłącza lub przywraca krok dla całego patternu. Ctrl+Z cofa całe przeciągnięcie.
+- Wybranie pustego patternu lub nieużywanego tracku zachowuje zaznaczenie i pozycję listy sampli.
+- Bibliotekę otworzysz z menu, przez Ctrl+O w oknie głównym, z Eksploratora lub dwuklikiem w Windows. Przed zmianą pliku możesz zapisać pracę.
+- Po opóźnionym restarcie USB można ponowić wysyłkę z otwartego pliku. Przy braku odpowiedzi program raz ponawia identyfikację. Zapis zawsze wymaga potwierdzenia.
+- Instalator wykrywa problematyczny sterownik KORG w Windows 11 od 24H2. Okna potwierdzeń pasują do skórki. Sprawdzanie aktualizacji działa przy starcie i w **O programie**.
+
 ## Instalacja na Windows x64
 
-1. Zapisz pracę i zamknij poprzednią wersję VolcaDesk. Uruchom `VolcaDesk-0.2.65-beta-win-x64-Setup.exe`. To wersja beta bez podpisu cyfrowego.
+1. Zapisz pracę i zamknij poprzednią wersję VolcaDesk. Uruchom `VolcaDesk-0.2.70-beta-win-x64-Setup.exe`. To wersja beta bez podpisu cyfrowego.
 2. Instalator podpowiada język interfejsu Windows. Możesz wybrać inny język przed rozpoczęciem instalacji. Przy braku dopasowania domyślny jest angielski.
 3. Potwierdź folder i wybierz, czy chcesz skrót na pulpicie. Aplikację znajdziesz też w menu Start.
+4. Na ostatnim ekranie domyślnie zaznaczone są **Uruchom aplikację VolcaDesk** oraz **Ustaw VolcaDesk jako domyślną aplikację dla .vlcspllib**. Każdą opcję możesz odznaczyć. Aby otwierać biblioteki dwuklikiem, po kliknięciu **Zakończ** potwierdź wybór VolcaDesk w ustawieniach Windows. Jeżeli widzisz ogólną listę, wyszukaj rozszerzenie `.vlcspllib`.
 
 Instalacja dotyczy bieżącego użytkownika i zawiera środowisko .NET 10. Sterowniki MIDI i opcjonalne narzędzia FFmpeg pozostają poza instalatorem. W ustawieniach aplikacji Windows można odinstalować VolcaDesk. Deinstalator zostawia własne pliki użytkownika i jego ustawienia.
 
 Przy pierwszym uruchomieniu program używa języka wybranego w instalatorze. Wersja przenośna domyślnie startuje po angielsku. Jeżeli masz już zapisane ustawienia VolcaDesk, Twój język i układ okien mają pierwszeństwo.
+
+### Sterownik USB MIDI w Windows 11
+
+Od wersji [24H2, kompilacja 26100](https://learn.microsoft.com/windows/release-health/supported-versions-windows-client), instalator sprawdza przypisanie sterownika do Volki i obecność pakietu KORG USB-MIDI Driver Tools. Przy wykryciu takiej konfiguracji pokaże wersję Windows, wykrytą wersję sterownika lub narzędzi i instrukcję. Możesz kontynuować instalację. VolcaDesk nie odinstalowuje sterowników, nie uruchamia aktualizacji i nie restartuje komputera.
+
+[KORG zaleca przejście na systemowy sterownik Microsoft](https://www.korg.com/us/news/2026/0312/). [Microsoft opisuje problem z rozpoznawaniem urządzeń i długim oczekiwaniem na listę portów MIDI](https://devblogs.microsoft.com/windows-music-dev/windows-midi-services-rollout-known-issues-and-workarounds/).
+
+1. Zapisz pracę w programach muzycznych. W **Ustawienia → Aplikacje → Zainstalowane aplikacje** odinstaluj **KORG USB-MIDI Driver Tools for Windows**, jeśli jest na liście.
+2. Odłącz od USB instrumenty KORG. W **Menedżerze urządzeń** włącz **Widok → Pokaż ukryte urządzenia**.
+3. Rozwiń **Kontrolery dźwięku, wideo i gier**. Odinstaluj urządzenia używające sterownika KORG USB-MIDI. Jeśli Windows zaproponuje usunięcie sterownika, zaznacz tę opcję.
+4. Uruchom komputer ponownie i podłącz instrument. Windows automatycznie dobierze sterownik Microsoft. Sprawdź nazwy portów w programach muzycznych. Pomiń propozycję ponownej instalacji sterownika KORG.
+
+Przycisk **Windows Update** otwiera ustawienia systemu. Wybierz **Sprawdź aktualizacje**. [Windows dobiera zgodne sterowniki](https://support.microsoft.com/en-gb/windows/hardware/drivers/automatically-get-recommended-and-updated-hardware-drivers) dla sprzętu i wersji systemu. Instalator nie wymaga konkretnego numeru sterownika Microsoft.
 
 ### Jak sprawdzić pobrany plik
 
 Przed uruchomieniem instalatora lub rozpakowaniem ZIP-a porównaj jego sumę z wierszem o tej samej nazwie w `SHA256SUMS.txt` z zaufanego wydania. W PowerShell w folderze pobranych plików wykonaj polecenie dla wybranej paczki.
 
 ```powershell
-Get-FileHash .\VolcaDesk-0.2.65-beta-win-x64-Setup.exe -Algorithm SHA256
-Get-FileHash .\VolcaDesk-0.2.65-beta-win-x64-Portable.zip -Algorithm SHA256
+Get-FileHash .\VolcaDesk-0.2.70-beta-win-x64-Setup.exe -Algorithm SHA256
+Get-FileHash .\VolcaDesk-0.2.70-beta-win-x64-Portable.zip -Algorithm SHA256
 ```
 
 Wielkość liter w wyniku nie ma znaczenia. Jeśli wartości są różne, wstrzymaj uruchomienie i sprawdź wersję oraz źródło pliku. Dla zgodności ze starszymi narzędziami dołączamy też `MD5SUMS.txt`. W poleceniu można wtedy zastąpić `SHA256` przez `MD5`. Samo porównanie sum nie potwierdza tożsamości autora ani bezpieczeństwa kodu. [Dokumentacja Get-FileHash](https://learn.microsoft.com/powershell/module/microsoft.powershell.utility/get-filehash).
 
+## Otwieranie biblioteki z dysku
+
+Wybierz **▼ → Otwórz bibliotekę…** lub naciśnij **Ctrl+O** w oknie głównym. Możesz też kliknąć pogrubiony plik **LIB** w Eksploratorze VolcaDesk lub wskazać go strzałkami i nacisnąć **Enter**. W samym Eksploratorze Ctrl+O nadal wybiera folder. Ctrl+A, zaznaczenie grupowe, import, odsłuch i Delete dotyczą tylko nagrań.
+
+Program zapyta o otwarcie wskazanego pliku. Przy niezapisanych zmianach wybierz **Zapisz i otwórz**, **Otwórz bez zapisu** lub **Anuluj**. Po sprawdzeniu 200 slotów i 16 patternów plik staje się bieżącą biblioteką. Ctrl+S zapisze do tego pliku. Uszkodzone archiwum pozostawia dotychczasową bibliotekę w programie. Limit odczytu danych audio z lokalnego pliku wynosi 256 MiB.
+
+Dwuklik w Windows przekazuje plik do już uruchomionego VolcaDesk. Trwające pobieranie lub otwarte okno potwierdzenia ma pierwszeństwo. Samo otwarcie biblioteki nie zapisuje nic w instrumencie. Jeśli w tej sesji pobrano bibliotekę, gwiazdki pokazują różnice względem ostatniego potwierdzonego stanu Volki. Bez takiego odczytu aplikacja traktuje plik jako lokalny i zaznacza jego nagrania oraz użyte patterny jako niewysłane.
+
 ## Ustawienia, kontakt i wersja
+
+Przy uruchomieniu aplikacja pyta publiczne GitHub Releases o wersje, w tym wydania beta. Zapytanie odbywa się w tle i nie zawiera danych biblioteki, ścieżek lokalnych ani logów. Monit pojawi się tylko przy nowszej wersji. **▼ → O programie… → Sprawdź aktualizacje** pozwala powtórzyć sprawdzenie i zobaczyć listę zmian. Bez połączenia z internetem dostępny jest [opis zainstalowanej wersji](../RELEASES.md). Przycisk **Wydania na GitHubie** otwiera stronę pobierania w przeglądarce. Aktualizację instalujesz samodzielnie.
 
 W menu **▼ → Ustawienia** wybierzesz język (Polski, English, Deutsch, Español, 简体中文), kolorystykę, zapętlanie patternów i automatyczne otwieranie Pattern Editora po wyborze patternu lub tracku. Kliknij **Zastosuj**. Program zapamięta wybór w lokalnych ustawieniach układu okien. **Anuluj** pozostawia poprzedni wybór. Przy wyłączonym automatycznym otwieraniu edytor nadal jest dostępny pod F8. Niektóre szczegółowe komunikaty diagnostyczne pozostają po polsku lub w języku systemu.
 
@@ -62,6 +96,8 @@ Funkcja beta przenosi rytm. Pomija tempo, dynamikę, długości nut, automatykę
 
 ## Pattern Editor
 
+Wybór pustego patternu lub tracku bez nagrania zachowuje pozycję i zaznaczenie w Bibliotece. Używany track ze slotem 000 nadal wskazuje nagranie na początku listy.
+
 **Przeciąganie sampli z Biblioteki**
 
 - Upuść nagranie na wiersz tracku w oknie **Patterny i tracki** albo na pole **SLOT** lub numer tracku w edytorze. Zmienisz przypisanie sampla, zachowując rytm, ustawienia i automatykę. Jeśli zaznaczono kilka pozycji, do tracku trafi tylko sampel złapany myszą.
@@ -88,8 +124,8 @@ Przy wielu trackach edytujesz wspólnie uderzenia, przypisania sampla, przełąc
 
 **Edycja patternu**
 
-1. W **Patterny i tracki** (F4) wybierz pattern. Pod listą otworzy się **Pattern Editor**. Kliknij track, żeby wskazać partię do edycji. Przywrócisz go również z **Widok** lub klawiszem **F8**. W edytorze strzałki ← → zmieniają pattern, a ↑ ↓ zmieniają track. **Zmień nazwę** przyjmuje do 32 znaków ASCII.
-2. W rzędzie **KROKI** lewy przycisk myszy dodaje lub usuwa uderzenie wybranego tracku. Prawy włącza lub pomija krok w całym patternie. Znak **×** oznacza pominięty krok. Przygaszony kolor oznacza, że uderzenie jest zapisane i wróci po włączeniu kroku. Przeciągnij dowolnym przyciskiem, aby zmienić kilka pól. Pierwsze pole wyznacza działanie dla całego gestu. **Ctrl+Z** cofa cały gest.
+1. W **Patterny i tracki** (F4) możesz zmieniać rytm od razu na siatce obok nazw sampli. Kliknięcie pola pozostawia zamknięty edytor. Kliknij nazwę patternu, numer slotu lub nazwę sampla, żeby otworzyć **Pattern Editor**. Przywrócisz go również z **Widok** lub klawiszem **F8**. W edytorze strzałki ← → zmieniają pattern, a ↑ ↓ zmieniają track. **Zmień nazwę** przyjmuje do 32 znaków ASCII.
+2. Na liście i w rzędzie **KROKI** edytora lewy przycisk dodaje lub usuwa uderzenie na tracku. Prawy pomija lub przywraca krok w całym patternie. Znak **×** oznacza pominięty krok. Przygaszone uderzenie wróci po włączeniu kroku. Przeciągnij wzdłuż wiersza, żeby zmienić kilka pól. Pierwsze pole wyznacza działanie dla całego gestu. **Ctrl+Z** cofa cały gest, również dla zaznaczonej grupy. Podczas odtwarzania kliknięcie pola nadal edytuje rytm. Pozycję odtwarzania zmienisz nad siatką, na osi z numerami kroków.
 3. Kliknij **SLOT** i wybierz numer oraz nazwę sampla. Nowe przypisanie obejmuje zaznaczone tracki. Aby zobaczyć przypisane nagranie, rozwiń menu **▼** w lewym górnym rogu edytora i wybierz **Otwórz sampel 005 w Waveform**. Numer odpowiada wybranemu slotowi. Dla pustego slotu polecenie jest wyłączone. Zmiany samego nagrania słychać we wszystkich partiach korzystających z tego slotu.
 4. Przeciągaj wartości głośności, panoramy i prędkości albo użyj kółka. Shift zwiększa precyzję. W trybie chromatycznym zobaczysz półtony. Mute wycisza, Loop zapętla sampel, Reverse odwraca kierunek odtwarzania. Motion włącza już zapisaną automatykę, która może zastąpić parametry tracku. Reverb zapisuje ustawienie pogłosu Volki. Odsłuch komputerowy pomija pogłos.
 5. **Graj PTN** lub spacja w edytorze uruchamia i zatrzymuje odsłuch. **Ctrl+Z** cofa ostatnią zmianę bieżącego patternu. Każdy pattern ma historię do 64 zmian. Historia uwzględnia zamiany miejsc sampli.
@@ -140,12 +176,24 @@ Gwiazdka przy slocie lub patternie oznacza różnicę względem ostatniego odczy
 
 ## Wysyłanie zmian do Volki
 
-**Funkcja eksperymentalna. Sprawdzona na symulatorze.** Zapis zmienia wewnętrzną pamięć instrumentu. Zachowaj osobną kopię pierwotnej biblioteki przed pierwszą próbą.
+**Funkcja eksperymentalna.** Po wysyłce z 0.2.69 przez sterownik Microsoft potwierdzono odczyt sampli z volca sample 2 w 0.2.70. Wysyłkę z 0.2.70 sprawdzono na symulatorze. Zapis zmienia wewnętrzną pamięć instrumentu. Zachowaj osobną kopię pierwotnej biblioteki przed pierwszą próbą.
+
+Okno potwierdzenia korzysta z wybranej skórki. **Anuluj** jest po lewej i ma początkowy fokus. Dopóki go nie zmienisz, Enter anuluje wysyłkę. Esc i krzyżyk zamykają pytanie bez wysłania danych. Przy braku instrumentu pojawi się „Podłącz Volkę”. Jeśli program wykryje kilka urządzeń Volca, odłącz pozostałe przed ponowną próbą.
 
 1. Zatrzymaj sekwencer. Kliknij **Wyślij do Volki** w Bibliotece. Przycisk działa także po zmianie samego patternu. Pozostaje szary, gdy nie ma zmian względem Volki, trwa inna operacja lub biblioteka przekracza limit.
 2. Przeczytaj numery pozycji w oknie potwierdzenia. Wysyłka obejmuje wszystkie zmienione pozycje z wybranej listy. Osobno zaznaczone są te, które zostaną wyczyszczone. **Delete** w lewej kolumnie czyści wybrane patterny, a w prawej wyłącznie zaznaczone tracki. Zmienia bibliotekę w pamięci komputera. Dopiero wysłanie patternów zmienia zawartość instrumentu.
 3. Jeśli zmieniły się zarówno sample, jak i patterny, wybierz **Wyślij wszystko**, żeby zatwierdzić obie listy razem. VolcaDesk najpierw sprawdzi wszystkie wymienione pozycje, potem zapisze sample, a na końcu patterny. Pozostałe pozycje w pamięci Volki pozostaną bez zmian. Możesz też wybrać **Wyślij sample** lub **Wyślij patterny**. Do czasu wysłania sampli patterny mogą brzmieć inaczej.
 4. Nie wyłączaj zasilania ani USB w trakcie zapisu. Esc zatrzymuje wysyłkę po bieżącej pozycji. Program sprawdza odpowiedź Volki i ponownie odczytuje każdą zapisaną pozycję. Przy błędzie zatrzymuje się i zachowuje lokalną bibliotekę. Wcześniejsze zapisy pozostają w Volce. Jeśli po pobraniu wskazana pozycja zmieniła się na instrumencie, zapisz zmiany lokalnie i pobierz bibliotekę ponownie.
+
+### Gdy Windows nadal restartuje USB
+
+Spójrz na stopkę Biblioteki obok przycisku wysyłki. **TRWA RESTART USB** oznacza, że Windows jeszcze nie zakończył polecenia. **WINDOWS ZWALNIA MIDI** oznacza oczekiwanie na poprzedni moduł MIDI. Po ponownym otwarciu pliku VolcaDesk też sprawdza, czy stary moduł jeszcze działa.
+
+Kliknij **Ponów wysyłkę**. Podczas oczekiwania zobaczysz odliczanie do 30 sekund. **Anuluj czekanie** lub **Esc** przerywa oczekiwanie w aplikacji. System nadal może kończyć zlecony restart. Gdy port się zwolni, a Volca wróci, ponownie sprawdź i potwierdź listę zmian. Jeśli czas upłynie, możesz spróbować jeszcze raz. Program zachowa gwiazdki przy niepotwierdzonych pozycjach. Sam powrót USB nie wysyła danych.
+
+### Gdy port się otwiera, ale Volca milczy
+
+Po 2,2 s bez żadnego bajtu odpowiedzi VolcaDesk raz ponawia pytanie o model na tej samej parze portów. Jeśli połączenie nadal nie działa, komunikat wysyłki wskazuje etap, kod SysEx i liczbę bajtów. **Identyfikacja Volki • SysEx 50 • Odebrano 0 B** oznacza, że instrument nie potwierdził modelu. Żaden zapis jeszcze się nie rozpoczął. Jeśli brakuje potwierdzenia po rozpoczęciu zapisu, zachowaj kopię na dysku i sprawdź wskazany slot przed ponowieniem. Program nie powtarza samoczynnie zapisu.
 
 ## Paski zajętości
 
@@ -172,7 +220,7 @@ Porównanie obejmuje 200 slotów i 16 patternów. Dla zajętych slotów sprawdza
 
 ## Odsłuch sampli i patternów
 
-Wybierz wiersz i naciśnij **Play** albo kliknij go dwukrotnie. **SMP** wybiera sampel z Biblioteki. **PTN** przełącza na wszystkie partie wybranego patternu. Podczas grania kliknięcie innego wiersza przełącza odsłuch. Kliknięcie tracku otwiera Pattern Editor. Podczas gry patternu możesz zmienić wybrany track bez przerywania rytmu.
+Wybierz wiersz i naciśnij **Play** albo kliknij go dwukrotnie. **SMP** wybiera sampel z Biblioteki. **PTN** przełącza na wszystkie partie wybranego patternu. Podczas grania kliknięcie innego wiersza przełącza odsłuch. Kliknięcie nazwy sampla lub numeru slotu na tracku otwiera Pattern Editor. Podczas gry patternu możesz zmienić wybrany track bez przerywania rytmu.
 
 - Pod ekranikiem są kolejno poprzednia pozycja, odtwarzanie od początku lub wznowienie pauzy, pauza, stop i następna pozycja. Skróty to **Z, X, C, V, B**. **Spacja** uruchamia lub wstrzymuje odsłuch. **Enter** w oknie listy uruchamia wybraną pozycję.
 - Przeciągnij pasek pod wyświetlaczem, żeby przewinąć. **VOL** reguluje tylko odsłuch w VolcaDesk. Program korzysta z domyślnego wyjścia audio Windows. **Esc** na ekraniku zatrzymuje odsłuch i przywraca status biblioteki.
@@ -241,7 +289,7 @@ Złap pasek tytułu, żeby przesunąć okno. Przeciągnij je blisko krawędzi s�
 
 W **▼ → Kolorystyka** porównasz skórki **Klasyczna**, **A · Jasna Volca**, **B · Studio** i **Winamp**. Winamp ma granatową obudowę, złote paski i zielony wyświetlacz. Pierwszy start korzysta z wersji klasycznej. Wybór skórki obejmuje wszystkie okna i kolejne uruchomienia.
 
-Wybierz jeden z 16 zapisanych patternów kliknięciem, strzałkami lub kółkiem myszy. Po prawej zobaczysz 10 tracków, numery slotów i siatkę 16 kroków. Podświetlone pola oznaczają włączone kroki. Znak × w nagłówku wskazuje krok pominięty dla całego patternu przez funkcję Active Step. Kliknięcie tracku otwiera Pattern Editor i wskazuje przypisany slot w Bibliotece. Odsłuch pozostawia dane w instrumencie bez zmian.
+Wybierz jeden z 16 zapisanych patternów kliknięciem, strzałkami lub kółkiem myszy. Po prawej zobaczysz 10 tracków, numery slotów i siatkę 16 kroków. Klikaj pola lewym przyciskiem, żeby zmieniać uderzenia. Prawym pomijasz lub przywracasz krok dla całego patternu. Znak × w nagłówku wskazuje pominięty krok. Kliknięcie nazwy sampla lub numeru slotu otwiera Pattern Editor i wskazuje przypisane nagranie w Bibliotece. Dopiero wysyłka zmienia dane w instrumencie.
 
 Biblioteka pokazuje 200 slotów od 000 do 199. Kliknij wiersz, aby zobaczyć pełną nazwę w stopce. Listy Biblioteki i Konsoli przewiniesz kółkiem, suwakiem lub klawiszami Home, End, PgUp i PgDn.
 
@@ -258,6 +306,10 @@ Jeśli nie ma biblioteki ani nagrania z dysku, Enter na ekraniku uruchamia odbi�
 Przed otwarciem portu program sprawdza, czy Windows rozpoznaje Volkę na USB. Podczas łączenia limit braku postępu wynosi około 5,5 s. Zablokowana lista MIDI dostaje dodatkowe 2,5 s. Na starszy proces VolcaPort program czeka około 2,5 s. Przy zablokowanym starcie MIDI program nie resetuje USB samoczynnie. Limit braku postępu w trakcie samego odbioru danych wynosi 90 s.
 
 ## Gdy połączenie znika
+
+Jeżeli wysyłka zatrzyma się przed zapisem, sprawdź stopkę ekranika. **USB OK • BŁĄD MIDI** oznacza, że Windows wykrył urządzenie USB, ale MIDI nie jest gotowe. Przy przekroczeniu czasu otwierania portów na współdzielonym hubie pojawi się pytanie o jego restart z listą urządzeń i wykrytych aplikacji. Jeśli nie chcesz rozłączać innych urządzeń, wybierz **Spróbuj ponownie**. Gdy poprzedni moduł MIDI nadal się zamyka, poczekaj na zwolnienie portu.
+
+Po naprawie ponownie potwierdź zakres wysyłki. Lokalna biblioteka pozostaje otwarta. Jeśli program rozpoczął zapis, pokaże stan potwierdzonych pozycji i zatrzyma wysyłkę przy błędzie. Nie ponowi takiego zapisu samodzielnie.
 
 Odzyskiwanie połączenia uruchamia się po błędzie komunikacji przy pobieraniu. Samo wykrycie błędu USB w tle aktualizuje stan na ekraniku. Podczas odbioru możesz wybrać **Anuluj**. Błąd danych lub odpowiedź zajętego sekwencera nie uruchamia restartu USB.
 

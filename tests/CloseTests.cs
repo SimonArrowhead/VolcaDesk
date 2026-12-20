@@ -13,7 +13,7 @@ static partial class Tests {
         try{
             using(var empty=new Desk()){
                 int prompts=0;
-                empty.ShowPrompt=_=>{prompts++;return TaskDialogButton.Cancel;};
+                empty.ShowPrompt=p=>{prompts++;return p.Cancel;};
                 empty.Show();Application.DoEvents();
                 empty.Mouse(-19,15);
                 Library.Check(prompts==0 && empty.IsDisposed,"Pytanie bez banku");
@@ -25,17 +25,10 @@ static partial class Tests {
                 int asks=0,files=0,errors=0;
                 string answer="Anuluj";
                 string? path=null;
-                var show=form.ShowPrompt;
                 form.ShowPrompt=page=>{
                     bool error=page.Buttons.Count==1;
                     if(error)errors++;else asks++;
-                    // Przejdź przez rzeczywisty dialog Windows w oknie testowym.
-                    page.Created+=(_,_)=>form.BeginInvoke(()=>{
-                        if(error)page.Buttons[0].PerformClick();
-                        else if(answer=="×")page.BoundDialog!.Close();
-                        else page.Buttons.Single(b=>b.Text==answer).PerformClick();
-                    });
-                    return show(page);
+                    return ClickPrompt(form,page,error?page.Buttons[0]:answer=="×"?null:page.Buttons.Single(b=>b.Text==answer));
                 };
                 form.PickFile=dialog=>{
                     files++;
@@ -71,19 +64,17 @@ static partial class Tests {
                 using var restored=new Fixture(target);
                 Library.Check(asks==5 && files==3 && io.closed==1 && bank.SameContents(restored.source),"Niezgodna kopia lub powtórne pytanie");
             }
-            Console.WriteLine("OK main X, native save and cancel dialogs, file cancellation, save failure, verified copy, one MIDI release");
+            Console.WriteLine("OK main X, skinned save and cancel dialogs, file cancellation, save failure, verified copy, one MIDI release");
             foreach(var change in new[]{"brak","identyczny","PCM","pattern","parametr","nazwa","nowy"}){
                 using var form=new Desk();
                 var io=new Fixture();
                 int asks=0,files=0;
                 form.OpenPort=_=>io;
-                var show=form.ShowPrompt;
                 form.ShowPrompt=page=>{
                     asks++;
                     var discard=page.Buttons.Single(b=>b.Text=="Nie zapisuj");
                     if(change!="nowy")return discard;
-                    page.Created+=(_,_)=>form.BeginInvoke(discard.PerformClick);
-                    return show(page);
+                    return ClickPrompt(form,page,discard);
                 };
                 form.PickFile=dialog=>{files++;dialog.FileName=target;return DialogResult.OK;};
                 form.Show();Application.DoEvents();Read(form);

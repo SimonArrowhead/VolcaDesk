@@ -89,9 +89,10 @@ sealed class DeviceChanges {
     internal readonly bool[] Samples=new bool[200],Patterns=new bool[16];
     readonly bool[] uncertainSample=new bool[200],uncertainPattern=new bool[16];
     internal bool Local {get;private set;}
+    internal bool VerifiedChanges {get;private set;}
     internal bool Any=>Samples.Contains(true) || Patterns.Contains(true);
     internal void Reset(Library bank,bool local){
-        Local=local;
+        Local=local;VerifiedChanges=false;
         Last.Slots.Clear();Last.Slots.AddRange(bank.Slots);
         Last.Patterns.Clear();Last.Patterns.AddRange(bank.Patterns);
         Array.Clear(Samples);Array.Clear(Patterns);Array.Clear(uncertainSample);Array.Clear(uncertainPattern);
@@ -107,6 +108,7 @@ sealed class DeviceChanges {
         return Enumerable.Range(0,flags.Length).Where(i=>flags[i]).ToArray();
     }
     internal void Accept(Upload job){
+        if(job.Verified.Count>0)VerifiedChanges=true;
         var uncertain=job.Patterns?uncertainPattern:uncertainSample;
         if(job.Unconfirmed is int position)uncertain[position]=true;
         foreach(int i in job.Verified){
@@ -123,6 +125,7 @@ sealed class Upload(Library target,bool patterns,int[] indices) {
     internal readonly bool Patterns=patterns;
     internal readonly List<int> Verified=[];
     internal int? Unconfirmed;
+    internal bool WriteStarted {get;private set;}
     internal DeviceCapacity? Memory;
     internal string Item(int i)=>Patterns?$"Pattern {i+1:00}":$"Slot {i:000}";
     internal static string Positions(int[] list,bool patterns){
@@ -188,6 +191,7 @@ sealed class Upload(Library target,bool patterns,int[] indices) {
     }
 
     void WriteVerified(IWriter io,int channel,int i){
+        WriteStarted=true;
         Unconfirmed=i;
         Protocol.WriteOne(io,channel,Target,Patterns,i);
         bool same=Patterns
@@ -204,8 +208,8 @@ sealed class Upload(Library target,bool patterns,int[] indices) {
             (jobs.Length==1 || (!jobs[0].Patterns && jobs[1].Patterns)) && !jobs[0].Target.OverLimit,
             "Nie można wysłać tej biblioteki.");
         ct.ThrowIfCancellationRequested();
-        int channel=Protocol.Channel(io,ct);
         var target=jobs[0].Target;
+        int channel=Protocol.Channel(io,ct,()=>report(new(0,"PONOWIENIE 2/2","Ponawiam identyfikację Volki…",target.Used,target.Size)));
         var writes=new List<(Upload Job,int Index)>();
         int start=0;
         // Sprawdź również ostatni pattern, zanim pierwszy sampel trafi do instrumentu.
@@ -236,6 +240,12 @@ sealed partial class MidiSession {
                 try{jobs[0].Memory=memory with{Sectors=Protocol.ReadSpace(io,channel,ct)};}
                 catch(Exception e) when(e is IOException or InvalidDataException or TimeoutException or OperationCanceledException){Disconnect();}
             }
+        }catch(MidiReplyTimeoutException e){
+            // midiOutClose potrafi czekać kilka sekund. Od razu pokaż przyczynę.
+            var bank=jobs[0].Target;
+            report(new(216*jobs.Sum(j=>j.Verified.Count)/jobs.Sum(j=>j.Count),"TIMEOUT MIDI",e.Message,bank.Used,bank.Size));
+            Disconnect();
+            throw;
         }catch{
             Disconnect();
             throw;

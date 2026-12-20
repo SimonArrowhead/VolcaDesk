@@ -56,8 +56,9 @@ $unexpected = Get-ChildItem -LiteralPath $payload -Recurse -File | Where-Object 
     ($_.Extension -eq '.mid' -and $_.Name -ne 'VDESK-Beat.mid')
 }
 if ($unexpected) { throw ('Unexpected payload files: ' + ($unexpected.Name -join ', ')) }
-$options = @('/Q',"/O$output","/DAppVersion=$version","/DPayload=$payload","/DChineseMessages=$messages")
-if ($SmokeTest) { $options += '/DSmokeTest' }
+& (Join-Path $PSScriptRoot 'WizardArt.ps1') -Folder $work.FullName -Version $version
+$options = @('/Q',"/O$output","/DAppVersion=$version","/DPayload=$payload","/DChineseMessages=$messages","/DArt=$($work.FullName)")
+if ($SmokeTest) { $options += "/DSmokeTest=$($work.Name)" }
 & $Compiler @options (Join-Path $PSScriptRoot 'VolcaDesk.iss')
 if ($LASTEXITCODE -ne 0) { throw 'ISCC failed' }
 $result = Get-Item -LiteralPath (Join-Path $output "VolcaDesk-$version-beta-win-x64-Setup.exe")

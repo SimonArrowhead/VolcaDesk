@@ -10,8 +10,8 @@ sealed partial class Workspace {
         Main.Mouse(19,16,pump:false);
         Library.Check(menu.Visible && !menu.Items.Cast<ToolStripItem>().Any(i=>i.Text?.Replace("&","").Contains("Porównaj")==true),
             "W menu pozostało ręczne porównanie kopii");
-        Library.Check(menu.Items[2].Text==T("Zapisz &jako…") && menu.Items[3] is ToolStripSeparator &&
-            menu.Items[1].ToolTipText==Main.CopyPath,"Polecenia zapisu lub ścieżka rozpoznanej kopii");
+        Library.Check(menu.Items[1].Text==T("&Otwórz bibliotekę…") && menu.Items[3].Text==T("Zapisz &jako…") &&
+            menu.Items[4] is ToolStripSeparator && menu.Items[2].ToolTipText==Main.CopyPath,"Polecenia zapisu lub ścieżka rozpoznanej kopii");
         menu.Close();Application.DoEvents();
     }
 }

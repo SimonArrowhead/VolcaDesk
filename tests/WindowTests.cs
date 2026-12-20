@@ -169,15 +169,15 @@ sealed partial class Workspace {
 
     internal void BankCommand(string text,bool save=false){
         Main.Mouse(19,16,pump:false);
-        var item=menu.Items[save?1:0];
+        var item=menu.Items[save?2:0];
         Library.Check(menu.Visible && item.Enabled && item.Text!.Replace("&","").StartsWith(text) &&
-            menu.Items[1].Enabled==Main.CanSave,"Polecenie w menu "+text);
+            menu.Items[2].Enabled==Main.CanSave,"Polecenie w menu "+text);
         item.PerformClick();
         menu.Close();Application.DoEvents();
     }
     internal void CheckMenu(){
         Main.Mouse(19,16,pump:false);
-        Library.Check(menu.Visible && menu.Items[0].Enabled && menu.Items[1].Enabled && menu.Items.Contains(view)
+        Library.Check(menu.Visible && menu.Items[0].Enabled && menu.Items[1].Enabled && menu.Items[2].Enabled && menu.Items.Contains(view)
             && menu.Items.Contains(colors),"Menu pod strzałką");
         menu.Close();
         Main.Press(Keys.Alt|Keys.W);

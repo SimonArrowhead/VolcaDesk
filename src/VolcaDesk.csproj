@@ -5,12 +5,13 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>0.2.65</Version>
+    <Version>0.2.70</Version>
     <ApplicationIcon>VD.ico</ApplicationIcon>
     <NuGetAudit>false</NuGetAudit>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="..\RELEASES.md" LogicalName="VolcaDesk.RELEASES.md" />
     <None Include="..\examples\VDESK-Beat.mid" Link="VDESK-Beat.mid" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />

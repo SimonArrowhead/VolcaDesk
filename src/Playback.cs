@@ -114,6 +114,7 @@ sealed partial class Desk {
     internal bool PlaybackKey(Keys key){
         switch(key){
             case Keys.Control|Keys.D:_=Transfer(true);return true;
+            case Keys.Control|Keys.O:_=OpenBank();return true;
             case Keys.Control|Keys.S when Disk!=null:_=SaveAudio(false);return true;
             case Keys.Control|Keys.Shift|Keys.S when Disk!=null:_=SaveAudio(true);return true;
             case Keys.Control|Keys.S:SaveBank();return true;
@@ -127,7 +128,7 @@ sealed partial class Desk {
             case Keys.V:StopAudio();return true;
             case Keys.B:Navigate(1);return true;
             case Keys.Escape when Importing:importCancel?.Cancel();return true;
-            case Keys.Escape when InProgress:CancelTransfer();return true;
+            case Keys.Escape when InProgress || WaitingToSend:CancelTransfer();return true;
         }
         return false;
     }
@@ -135,6 +136,7 @@ sealed partial class Desk {
     readonly ContextMenuStrip modes=new();
     internal void AddBankItems(ContextMenuStrip menu){
         var receive=new ToolStripMenuItem();
+        var open=new ToolStripMenuItem("&Otwórz bibliotekę…",null,(_,_)=>_=OpenBank()){ShortcutKeyDisplayString="Ctrl+O"};
         var save=new ToolStripMenuItem{ShortcutKeyDisplayString="Ctrl+S"};
         var saveAs=new ToolStripMenuItem("Zapisz &jako…",null,(_,_)=>SaveBank(true)){ShortcutKeyDisplayString="Ctrl+Shift+S"};
         bool cancel=false;
@@ -142,7 +144,8 @@ sealed partial class Desk {
             cancel=InProgress;
             receive.Text=T(Sending?"&Zatrzymaj wysyłkę":Recovering?"&Przerwij naprawę":cancel?"&Anuluj pobieranie":retryPending?"&Spróbuj ponownie":"&Pobierz bibliotekę");
             receive.ShortcutKeyDisplayString=cancel?"Esc":"Ctrl+D";
-            receive.Enabled=true;
+            receive.Enabled=!Importing && !WritingAudio;
+            open.Enabled=CanOpenLibrary;
             save.Text=T(PreviousBank?"&Zapisz poprzednią bibliotekę":workingPath==null?"&Zapisz bibliotekę…":"&Zapisz bibliotekę");
             save.ToolTipText=workingPath??T("Utwórz plik biblioteki .vlcspllib");
             saveAs.Enabled=save.Enabled=CanSave;
@@ -153,7 +156,7 @@ sealed partial class Desk {
             else if(!InProgress)_=Transfer(true);
         };
         save.Click+=(_,_)=>SaveBank();
-        menu.Items.Add(receive);menu.Items.Add(save);menu.Items.Add(saveAs);
+        menu.Items.Add(receive);menu.Items.Add(open);menu.Items.Add(save);menu.Items.Add(saveAs);
     }
     internal static string ModeName(PlayMode mode)=>mode switch{
         PlayMode.Once=>"Jeden sampel",PlayMode.ToEnd=>"Do końca listy",PlayMode.RepeatOne=>"Pętla sampla",

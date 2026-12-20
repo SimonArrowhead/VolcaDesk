@@ -5,7 +5,11 @@ sealed partial class ExplorerWindow:DeckWindow {
     const int TopRow=80,Line=21;
     record Node(string Path,int Depth,string Name);
     Node[] nodes=[];
-    internal readonly record struct AudioEntry(string Path,long Bytes,DateTime Modified);
+    static bool LibraryPath(string path)=>path.EndsWith(".vlcspllib",StringComparison.OrdinalIgnoreCase);
+    internal readonly record struct AudioEntry(string Path,long Bytes,DateTime Modified){
+        internal bool IsLibrary=>LibraryPath(Path);
+    }
+    bool LibrarySelected=>marks.Count==1 && files[marks.Current].IsLibrary;
     AudioEntry[] files=[];
     int treeFirst,fileFirst,request;
     bool listing,closedBranch,playOnClick,scrollTree;
@@ -51,6 +55,9 @@ sealed partial class ExplorerWindow:DeckWindow {
     internal int ActiveNumber=>Index is >=0 and <999?Index+1:0;
     internal ExplorerWindow():base("EKSPLORATOR",132,464,432){AllowDrop=true;}
     internal static string Music=>Environment.GetFolderPath(Environment.SpecialFolder.MyMusic);
+    internal void RefreshLibrary(string path){
+        if(!listing && string.Equals(Path.GetDirectoryName(path),Folder,StringComparison.OrdinalIgnoreCase))Browse(Folder);
+    }
     internal async void Browse(string folder,string? selectPath=null,string[]? restore=null){
         int current=++request;
         listing=true;failure=null;Invalidate();
@@ -69,7 +76,7 @@ sealed partial class ExplorerWindow:DeckWindow {
                 foreach(var child in dir.EnumerateDirectories("*",options).OrderBy(d=>d.Name,StringComparer.CurrentCultureIgnoreCase))
                     tree.Add(new(child.FullName,depth,child.Name));
                 // Rozmiar oryginału z listingu katalogu. Rysowanie i przewijanie nie czytają dysku.
-                var list=dir.EnumerateFiles("*",options).Where(f=>DiskClip.Supports(f.Name))
+                var list=dir.EnumerateFiles("*",options).Where(f=>DiskClip.Supports(f.Name) || LibraryPath(f.Name))
                     .Select(f=>new AudioEntry(f.FullName,f.Length,f.LastWriteTimeUtc))
                     .OrderBy(f=>f.Path,StringComparer.CurrentCultureIgnoreCase).ToArray();
                 return (dir.FullName,Tree:tree.ToArray(),List:list);
@@ -95,13 +102,22 @@ sealed partial class ExplorerWindow:DeckWindow {
         if(tree)treeFirst=first;else fileFirst=first;
         Invalidate();
     }
-    void Open(int index,bool play){
+    void Open(int index,bool play,bool activate=true){
         if(index<0 || index>=files.Length || listing || !Player.CanOrganize)return;
         if(index<fileFirst || index>=fileFirst+FileRows)ScrollList(false,index-FileRows/2);
+        if(files[index].IsLibrary){
+            marks.Single(index);Invalidate();
+            if(activate)_=Player.OpenBank(files[index].Path);
+            return;
+        }
         _=Player.OpenAudioFile(files[index].Path,play);
     }
-    internal void NextFile(int delta,bool play)=>Open(Index<0?0:Math.Clamp(Index+delta,0,Math.Max(0,files.Length-1)),play);
-    void StepFile(int delta)=>Open(marks.Current<0?0:Math.Clamp(marks.Current+delta,0,Math.Max(0,files.Length-1)),false);
+    internal void NextFile(int delta,bool play){
+        int i=Index<0?0:Index+delta,step=Index<0 || delta>=0?1:-1;
+        while(i>=0 && i<files.Length && files[i].IsLibrary)i+=step;
+        if(i>=0 && i<files.Length)Open(i,play);
+    }
+    void StepFile(int delta)=>Open(marks.Current<0?0:Math.Clamp(marks.Current+delta,0,Math.Max(0,files.Length-1)),false,false);
     void ParentFolder(){
         if(Folder!="" && Directory.GetParent(Folder) is {} parent)Browse(parent.FullName);
     }
@@ -113,17 +129,17 @@ sealed partial class ExplorerWindow:DeckWindow {
             case Keys.Control|Keys.Down:ShiftFiles(1);return true;
             case Keys.Control|Keys.Z:UndoFiles();return true;
             case Keys.Control|Keys.A:
-                if(!listing)marks.Set(Enumerable.Range(0,files.Length),marks.Current);
+                if(!listing)marks.Set(Enumerable.Range(0,files.Length).Where(i=>!files[i].IsLibrary),marks.Current);
                 Invalidate();return true;
-            case Keys.Delete:if(!listing && marks.Count>0)Player.DeleteFiles(marks.Rows.Select(i=>files[i]).ToArray());return true;
+            case Keys.Delete:if(!listing && marks.Count>0 && !LibrarySelected)Player.DeleteFiles(marks.Rows.Select(i=>files[i]).ToArray());return true;
             case Keys.Shift|Keys.Up:MarkFile(marks.Current-1,Keys.Shift);return true;
             case Keys.Shift|Keys.Down:MarkFile(marks.Current+1,Keys.Shift);return true;
             case Keys.Shift|Keys.Home:MarkFile(0,Keys.Shift);return true;
             case Keys.Shift|Keys.End:MarkFile(files.Length-1,Keys.Shift);return true;
             case Keys.Up:StepFile(-1);return true;
             case Keys.Down:StepFile(1);return true;
-            case Keys.Home:Open(0,false);return true;
-            case Keys.End:Open(files.Length-1,false);return true;
+            case Keys.Home:Open(0,false,false);return true;
+            case Keys.End:Open(files.Length-1,false,false);return true;
             case Keys.Insert:RunAction(AddFile);return true;
             case Keys.Control|Keys.O:RunAction(Choose);return true;
         }
@@ -132,7 +148,7 @@ sealed partial class ExplorerWindow:DeckWindow {
     protected override void RunAction(int id){
         switch(id){
             case Choose:
-                using(var dialog=new FolderBrowserDialog{Description=T("Wybierz folder z dźwiękami"),UseDescriptionForTitle=true,
+                using(var dialog=new FolderBrowserDialog{Description=T("Wybierz folder"),UseDescriptionForTitle=true,
                     InitialDirectory=Folder,ShowNewFolderButton=false}){
                     if(dialog.ShowDialog(this)==DialogResult.OK)Browse(dialog.SelectedPath);
                 }
@@ -141,7 +157,8 @@ sealed partial class ExplorerWindow:DeckWindow {
             case Collapse:TreeHidden=!TreeHidden;Invalidate();break;
             case Reload:Browse(Folder==""?Music:Folder);break;
             case AddFile:
-                if(marks.Count>0 && Reading==null && !listing)_=Player.ImportSounds(SelectedPaths);
+                if(LibrarySelected)Open(marks.Current,false);
+                else if(marks.Count>0 && Reading==null && !listing)_=Player.ImportSounds(SelectedPaths);
                 break;
             case >=FileBase:
                 var keys=SelectionKeys();
@@ -210,7 +227,7 @@ sealed partial class ExplorerWindow:DeckWindow {
         base.OnMouseMove(e);
         if(down==0 && hover==Collapse && !TreeHidden)Cursor=Cursors.SizeWE;
         int i=down-FileBase;
-        if(i<0 || i>=files.Length || listing || !StartDrag(e))return;
+        if(i<0 || i>=files.Length || listing || files[i].IsLibrary || !StartDrag(e))return;
         DraggingFile=true;
         try{
             var data=new DataObject();
@@ -265,8 +282,7 @@ sealed partial class ExplorerWindow:DeckWindow {
             Box(Split+8,H/2+dy,1,9,edge);Box(Split+11,H/2+dy,1,9,edge);
         }
         int pane=W-RightPane;
-        string heading=!CompactFiles && pane<280?"PLIKI":"PLIKI AUDIO";
-        Label($"{T(heading)}   {files.Length}",RightPane+4,58,pane-(CompactFiles?21:169),19,11,FrameText,true);
+        Label($"{T("PLIKI")}   {files.Length}",RightPane+4,58,pane-(CompactFiles?21:169),19,11,FrameText,true);
         if(!CompactFiles){
             Label(T("TYP"),W-164,58,39,19,11,FrameText,true,false,2);
             Label(T("ROZMIAR"),W-123,58,80,19,11,FrameText,true,false,2);
@@ -281,26 +297,30 @@ sealed partial class ExplorerWindow:DeckWindow {
             string flag=i==focus && Reading==null && Player.Clip?.Dirty==true?"* ":"";
             int detail=active?ListColors.Highlight:ListColors.Muted;
             string name=Path.GetFileNameWithoutExtension(file.Path);
-            string type=Path.GetExtension(file.Path)[1..].ToUpperInvariant();
+            string type=file.IsLibrary?"LIB":Path.GetExtension(file.Path)[1..].ToUpperInvariant();
+            if(file.IsLibrary && !active)detail=ListColors.Text;
             Label(flag+name,RightPane+8,y,pane-(CompactFiles?50:175),Line,13,
-                active?ListColors.Highlight:ListColors.Text,active);
+                active?ListColors.Highlight:ListColors.Text,active || file.IsLibrary);
             string size=DeviceCapacity.Megabytes(file.Bytes)+" MB";
             if(CompactFiles){
                 string info=$"{type,-4} {size}";
                 Label(info,RightPane+8,y+19,pane-50,16,info.Length switch{<=13=>11,14=>10,_=>9},detail,false,true);
             }else{
-                Label(type,W-164,y,39,Line,11,detail,false,true,2);
+                Label(type,W-164,y,39,Line,11,detail,file.IsLibrary,true,2);
                 Label(size,W-123,y,80,Line,12,detail,false,true,2);
             }
         }
         if(files.Length==0 || listing){
-            Label(T(listing?"Otwieram folder…":"Brak plików audio"),RightPane+5,TopRow,W-RightPane-47,Line,13,ListColors.Muted,true,false,1);
+            Label(T(listing?"Otwieram folder…":"Brak plików"),RightPane+5,TopRow,W-RightPane-47,Line,13,ListColors.Muted,true,false,1);
         }
         ScrollBar(TopRow,FileHeight,fileFirst,Limit(false),ListColors);
         DrawDropTarget();
-        Key(AddFile,"Do biblioteki  →",W-155,H-32,133,marks.Count>0 && Reading==null && !listing && Player.CanOrganize);
+        Key(AddFile,LibrarySelected?"Otwórz":"Do biblioteki  →",W-155,H-32,133,!listing &&
+            (LibrarySelected?Player.CanOpenLibrary:marks.Count>0 && Reading==null && Player.CanOrganize));
         string hint=failure??(dropFolder!=null?$"{T("Eksportuj do WAV…")}   {Workspace.Samples.DraggedSlots.Length}":
             Player.Importing?Player.ImportProgress:Player.WritingAudio?"Zapisuję plik…":Reading!=null?"Wczytuję dźwięk…":
+            (hover>=FileBase && hover-FileBase<files.Length && files[hover-FileBase].IsLibrary) ||
+            (LibrarySelected && hover==AddFile)?T("Otwórz bibliotekę")+"   [Enter]":
             marks.Count>1?$"{T("Zaznaczono")}  {marks.Count}   •   Ctrl+↑/↓":
             hover==Collapse?(TreeHidden?"Pokaż drzewo folderów":"Przeciągnij • Kliknij, by zwinąć"):
             hover>=TreeBase && hover-TreeBase<nodes.Length?nodes[hover-TreeBase].Name:

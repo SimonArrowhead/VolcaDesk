@@ -64,17 +64,17 @@ sealed partial class Desk {
     bool ConfirmSlots(Library bank,int[] indices,bool delete){
         string patterns=bank.References(indices);
         if(!delete && patterns=="")return true;
-        var ok=new TaskDialogButton(T(delete?"Usuń z biblioteki":"Dodaj"));
-        var cancel=new TaskDialogButton(T("Anuluj"));
+        var ok=new PromptButton(T(delete?"Usuń z biblioteki":"Dodaj"));
+        var cancel=new PromptButton(T("Anuluj"));
         string scope=indices.Length==1?$"slot {indices[0]:000}  •  {SampleCaption(bank.Slots[indices[0]])}":
             $"{T("SLOT")} × {indices.Length}";
-        return ShowPrompt(new TaskDialogPage{
+        return ShowPrompt(new PromptPage{
             Caption="VolcaDesk",Heading=$"{T(delete?"Usunąć":"Wypełnić")} {scope}?",
             Text=(indices.Length>1?SlotNumbers(indices)+"\n\n":"")+
                 (patterns==""?"":$"{T("Z tych slotów korzystają patterny")} {patterns}. "+
                 (delete?T("Ich tracki pozostaną bez dźwięku aż do uzupełnienia slotu."):T("Ich tracki zagrają nowym dźwiękiem."))+"\n\n")+
                 T("Zmiana dotyczy biblioteki w pamięci. Plik audio na dysku i Volka pozostaną bez zmian."),
-            Icon=TaskDialogIcon.Warning,Buttons={ok,cancel},DefaultButton=cancel,AllowCancel=true
+            Buttons={ok,cancel},DefaultButton=cancel
         })==ok;
     }
     internal void DeleteSlot(int index)=>DeleteSlots([index]);

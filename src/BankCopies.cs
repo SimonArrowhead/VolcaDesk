@@ -60,9 +60,9 @@ sealed partial class Library {
             string.Equals((string?)info.Element("MD5"),Sum(data),StringComparison.OrdinalIgnoreCase);
         // Sprawdź również elementy po pierwszej różnicy. Uszkodzony plik nie może być
         // przedstawiony jako druga wersja, którą można nadpisać.
-        internal Library Read(Library bank){
+        internal Library Read(Library? bank){
             var local=new Library();
-            long remaining=32*1024*1024L+bank.Size;
+            long remaining=bank==null?MaxLocalBytes:32*1024*1024L+bank.Size;
             for(int i=0;i<200;i++){
                 string key=$"Smpl_{i:000}.smpl";
                 var meta=Metadata(samples[i],key,"Sample");
@@ -77,7 +77,7 @@ sealed partial class Library {
                 string name=(string?)meta.Element("Name")??throw new InvalidDataException("Brak nazwy sampla.");
                 // Tabela 4 KORG. Instrument przekazuje tylko 24 znaki ASCII.
                 name=name[..Math.Min(name.Length,24)].TrimEnd(' ');
-                var received=bank.Slots[i];
+                var received=bank?.Slots[i]??EmptySlot();
                 Slot slot;
                 if(length==0)slot=EmptySlot();
                 else{
@@ -100,6 +100,15 @@ sealed partial class Library {
             return local;
         }
         internal string? Difference(Library bank)=>Read(bank).SameContents(bank)?null:"Inna zawartość biblioteki.";
+    }
+    // Biblioteka robocza może przekroczyć pojemność instrumentu. Ogranicz też rozmiar po rozpakowaniu.
+    const long MaxLocalBytes=256L*1024*1024;
+    internal static Library OpenFile(string path){
+        Check(path.EndsWith(".vlcspllib",StringComparison.OrdinalIgnoreCase),"Niepoprawne rozszerzenie biblioteki.");
+        using var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
+        Check(file.Length<=MaxLocalBytes+1024*1024,"Za duża biblioteka.");
+        using var zip=new ZipArchive(file,ZipArchiveMode.Read);
+        return new BankArchive(zip).Read(null);
     }
     internal BankConflict? CompareFile(string path,UiLanguage language=UiLanguage.Polish){
         using var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);

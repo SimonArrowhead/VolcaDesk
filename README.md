@@ -2,15 +2,31 @@
 
 A Windows sample librarian and pattern editor for the **KORG volca sample 2**. Listen to a whole beat on your PC, swap the kick without losing the rhythm, and see exactly what will change before you send anything back.
 
-**[Download the Windows x64 installer](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.65/VolcaDesk-0.2.65-beta-win-x64-Setup.exe)** · **[Download the portable ZIP](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.65/VolcaDesk-0.2.65-beta-win-x64-Portable.zip)** · [Release notes and checksums](https://github.com/SimonArrowhead/VolcaDesk/releases/tag/v0.2.65) · [Instrukcja po polsku](docs/INSTRUKCJA-PL.md)
+**[Download the Windows x64 installer](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.70/VolcaDesk-0.2.70-beta-win-x64-Setup.exe)** · **[Download the portable ZIP](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.70/VolcaDesk-0.2.70-beta-win-x64-Portable.zip)** · [Release notes and checksums](https://github.com/SimonArrowhead/VolcaDesk/releases/tag/v0.2.70) · [Instrukcja po polsku](docs/INSTRUKCJA-PL.md)
 
-> **0.2.65 beta · Please back up your music first.** Both downloads are unsigned. Reading a library has been tested on a real volca sample 2. **Writing to the instrument is experimental and has only been tested on a simulator.** You can try the editor and export WAV files without sending anything.
+> **0.2.70 beta · Back up your music first.** Both downloads are unsigned. I tested reading on a real volca sample 2. **Writing is experimental.** The 0.2.70 write tests use a simulator. You can edit and export WAV files without sending anything.
 
 ![VolcaDesk showing the file browser, library, 16-step pattern grid, waveform and track editor](docs/volcadesk.png)
 
 Both screenshots use generated sounds and a simulated instrument. The folders are made up too.
 
-## What's new in 0.2.65
+## What's changed since the last public beta (0.2.65)?
+
+**Edit the beat right on the track list.** In **Patterns and tracks** (F4), left-click a square to add or remove a hit. Right-click to skip that step across the whole pattern. Right-click again and the hits come back. Drag along a row to change several steps, even during playback. One **Ctrl+Z** undoes the whole drag.
+
+| What used to happen | What 0.2.70 does |
+| --- | --- |
+| Picking an empty pattern could jump the Library back to slot 000. | Empty patterns and unused tracks leave the selection and scroll position alone. A track that really uses a sound in slot 000 still takes you there. |
+| USB looked connected, but the first send from a file could stall at 0%. | If the Volca sends no identification bytes, the app asks for the model once more on the same ports. A partial reply stops the attempt. A timeout shows the failed request and byte count. Writes are never repeated automatically. |
+| After a slow USB restart, Send could stay grey even with edits pending. | The Library shows when Windows is still releasing MIDI. **Retry send** waits up to 30 seconds. You can stop waiting, keep the open file and review the changes again before sending. |
+
+**Open your saved library.** Use **Ctrl+O** in the player, choose a **LIB** file in Explorer or double-click a `.vlcspllib` in Windows after choosing VolcaDesk as the default. The running app asks before replacing your work. Dialogs follow the current skin and separate Cancel from actions that change data.
+
+**Check for updates.** VolcaDesk checks public GitHub releases at startup. **About → Check for updates** shows the changes on demand. You choose whether to download and install anything. The check sends no library data, local paths or logs.
+
+**Windows 11 MIDI.** On 24H2 and later, setup can detect the KORG driver for the Volca or the KORG USB-MIDI tools. It shows the detected version, [KORG's instructions](https://www.korg.com/us/news/2026/0312/) and a Windows Update button. Setup leaves drivers unchanged. [What worked on my hub](docs/TESTING.md#on-a-physical-volca-sample-2) · [Full change list in English and Polish](RELEASES.md)
+
+### Sending samples and patterns together in [0.2.65](https://github.com/SimonArrowhead/VolcaDesk/releases/tag/v0.2.65)
 
 Changed a kick and the beat that uses it? When you edit both samples and patterns, **Library → Send to Volca → Send all** lets you confirm both lists at once. Check the numbers first, including any slots or patterns marked for clearing. Only the listed changes go to the Volca.
 
@@ -62,12 +78,13 @@ I get why you might hesitate to run a random EXE, especially one made this way. 
 1. On Windows x64, run the installer or unzip the entire portable package and launch **VolcaDesk.exe**. Keep **VolcaPort.exe** beside it. Both packages include the .NET 10 runtime. MIDI drivers and FFmpeg are separate.
 2. **Without hardware**, open Explorer with **F7** and drag a sound into the Library. A mono 16-bit PCM WAV at 31,250 Hz works directly. For conversion of other formats, put [FFmpeg and ffprobe](https://ffmpeg.org/download.html) on your PATH. Open Pattern Editor with **F8** and try the example under the MIDI import menu.
 3. **With hardware**, connect one volca sample 2 by USB. Stop the sequencer. Press **Ctrl+D** to read the stored library, then **Ctrl+Shift+S** in the Library to save a separate .vlcspllib copy. Keep your original backups. The download covers the 200 sample slots and 16 stored patterns. Unsaved knob positions and computer-only project notes are outside that copy.
-4. Click a sample to see its waveform. Select a pattern to open the editor. Try changing a hit and listen. The local mix approximates the hardware. Effects and Motion can sound different, and the preview tempo stays on the PC.
+4. Click a sample to see its waveform. Click a square in the track grid to change a hit. For more controls, click the pattern name or the track's sample name to open the editor. The local mix approximates the hardware. Effects and Motion can sound different, and the preview tempo stays on the PC.
 
 ### Shortcuts that matter
 
 | Keys | What happens |
 | --- | --- |
+| Ctrl+O | Open a saved library from the player. In Explorer this picks a folder. |
 | Ctrl+click / Shift+click / Ctrl+A | Toggle a row, select a range or select all. Works in Explorer, Library, Patterns and Tracks, and on the track numbers in Pattern Editor. Ctrl+Shift+click adds another range. |
 | Ctrl+↑ / Ctrl+↓ | Move the selection one row, keeping gaps. Explorer remembers the order for playback and import in each folder until you quit. This leaves filenames alone. |
 | Delete | Check the confirmation first. Library clears sample slots, Patterns clears the selected patterns or tracks, and Explorer moves actual files to the Windows Recycle Bin. |
@@ -82,7 +99,7 @@ Library and pattern undo affect your working copy in memory. Saved libraries and
 
 ### Before using USB or Send to Volca
 
-- **USB recovery can briefly disconnect MIDI.** After a communication failure during download, the app may reopen MIDI, ask Windows to restart the Volca USB device or restart an external hub when it detects only the Volca there. If it detects other devices on the hub it asks first. Save your work in other apps and avoid a shared hub during a session. Esc cancels recovery, though Windows may finish an operation already in progress.
+- **USB recovery can briefly disconnect MIDI.** If Windows stalls while opening MIDI before a download or send, the app may reopen MIDI, ask Windows to restart the Volca USB device or restart an external hub when it detects only the Volca there. If it detects other devices on the hub it asks first. Save your work in other apps and avoid a shared hub during a session. Esc cancels recovery, though Windows may finish an operation already in progress.
 - **Send to Volca changes instrument memory.** Look through both lists before choosing **Send all**. Keep power and USB connected. **Esc** stops the transfer after the current item. If the transfer stops or a write fails, earlier writes stay on the device. Check the confirmed count and any items still marked with a star. On retry, VolcaDesk skips changes it has already verified.
 - There is no one-click full restore here. Cross-check important backups before relying on them. [Testing, limits and USB behaviour](docs/TESTING.md) explains what has and hasn't been tried.
 
@@ -93,7 +110,7 @@ Use a Windows x64 desktop with the .NET 10 SDK and .NET Framework 4.x. The SDK c
 ```powershell
 git clone https://github.com/SimonArrowhead/VolcaDesk.git
 Set-Location VolcaDesk
-git checkout v0.2.65
+git checkout v0.2.70
 dotnet build .\src -c Release
 dotnet run --project .\tests -c Release
 dotnet run --project .\src -c Release
@@ -101,7 +118,7 @@ dotnet run --project .\src -c Release
 
 The tests open desktop windows and use generated data with simulated MIDI. [Build the installer and portable ZIP](docs/BUILD.md) from the same source, or inspect [the MIDI helper](src/Transport/PortHost.cs), [USB recovery](src/MidiRecovery.cs) and [device write code](src/UploadProtocol.cs) first.
 
-To compare a download or a rebuild, use the [SHA-256 list](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.65/SHA256SUMS.txt) for this release. There's also an [MD5 list](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.65/MD5SUMS.txt) for older tools. [Verification instructions](installer/README.md) include the tool versions I used.
+To compare a download or a rebuild, use the [SHA-256 list](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.70/SHA256SUMS.txt) for this release. There's also an [MD5 list](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.70/MD5SUMS.txt) for older tools. [Verification instructions](installer/README.md) include the tool versions I used.
 
 ## What's in this repository
 

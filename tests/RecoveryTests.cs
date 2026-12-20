@@ -54,7 +54,7 @@ static partial class Tests {
 
         UsbView? current=good;
         var ids=new List<string>();
-        var pages=new List<TaskDialogPage>();
+        var pages=new List<PromptPage>();
         int reports=0;
         void Scenario(Action<Desk> run){
             current=good;ids.Clear();pages.Clear();reports=0;
@@ -228,8 +228,13 @@ static partial class Tests {
             form.RestartDevice=id=>{ids.Add(id);current=fault;return Task.FromResult(0);};
             form.ShowPrompt=page=>{
                 pages.Add(page);
-                page.Created+=(_,_)=>form.BeginInvoke(()=>page.Buttons.Last().PerformClick());
-                return TaskDialog.ShowDialog(form,page);
+                return ClickPrompt(form,page,page.Cancel,dialog=>{
+                    var expand=dialog.Controls.OfType<Panel>().Single().Controls.OfType<Button>().Single();
+                    int height=dialog.Height;
+                    expand.PerformClick();
+                    Library.Check(expand.Text.Contains("Ukryj") && dialog.Height>=height,"Rozwinięcie szczegółów huba");
+                    expand.PerformClick();
+                });
             };
             Read(form);
             var prompt=pages.Single();
@@ -246,7 +251,7 @@ static partial class Tests {
             Library.Check(ids.SequenceEqual([volca.Id]) && pages.Count==1 && form.Status=="POBRANO",
                 "Spróbuj ponownie wykonało kolejny reset");
         });
-        TaskDialogButton Accept(TaskDialogPage page){
+        PromptButton Accept(PromptPage page){
             pages.Add(page);
             return page.Buttons.Single(b=>b.Text=="Restartuj cały hub");
         }
@@ -290,7 +295,7 @@ static partial class Tests {
             Library.Check(ids.SequenceEqual([volca.Id,hubId]) && pages.Single().Text!.Contains("niedostępna") &&
                 pages.Single().Text!.Contains("reaper.exe") && pages.Single().Expander!.Text!.Contains("osobne") && form.Status=="BŁĄD ODBIORU","Zapętlenie odzyskiwania");
         });
-        Console.WriteLine("OK one native shared-hub prompt, cancel, retry without USB, consent, changed devices and limited recovery");
+        Console.WriteLine("OK one skinned shared-hub prompt, cancel, retry without USB, consent, changed devices and limited recovery");
         Scenario(form=>{
             foreach(var bad in new UsbView?[]{new(null,null,true),null,new(null,null),View(volca with{Port=3}),
                 View(unknown with{Port=4}),View(volca with{Arrival=999})}){

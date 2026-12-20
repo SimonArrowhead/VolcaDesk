@@ -22,12 +22,13 @@ sealed partial class Desk {
     }
     const string LostConnection="UTRACONO POŁĄCZENIE";
     const string MidiUnavailable="USB OK • BŁĄD MIDI";
-    internal string ConnectionStatus=>multipleVolcas?"KILKA URZĄDZEŃ":
+    internal string ConnectionStatus=>RestartPending?"TRWA RESTART USB":multipleVolcas?"KILKA URZĄDZEŃ":
         !(usb??(session.IsOpen && pending!=null))?sawVolca?LostConnection:"BRAK WYKRYTEJ VOLKI":
-        info.Operation is "TIMEOUT MIDI" or "PORT MIDI ZAJĘTY" or "WINDOWS ZWALNIA MIDI" or StuckMidi or "MOŻNA PONOWIĆ"?MidiUnavailable:"VOLCA PODŁĄCZONA";
+        uploadBlocked || info.Operation is "TIMEOUT MIDI" or "PORT MIDI ZAJĘTY" or "WINDOWS ZWALNIA MIDI" or StuckMidi or "MOŻNA PONOWIĆ"?MidiUnavailable:"VOLCA PODŁĄCZONA";
     internal string FileStatus=>pending==null?"":Unsaved?"BIBLIOTEKA NIEZAPISANA LOKALNIE":"BIBLIOTEKA ZAPISANA LOKALNIE";
     bool showSync;
-    internal string VolcaStatus=>Workspace.Wave.HasEdits?"* NIEWYSŁANE DO VOLKI":Changes.Local?"WYSŁANO ZMIANY":"ZGODNE Z VOLKĄ";
+    internal string VolcaStatus=>Workspace.Wave.HasEdits?"* NIEWYSŁANE DO VOLKI":!Changes.Local?"ZGODNE Z VOLKĄ":
+        Changes.VerifiedChanges?"WYSŁANO ZMIANY":"BIBLIOTEKA LOKALNA";
     protected override void DrawBody(){
         void Digit(int n,int x,int y){
             int mask=n==-2?0x40:n<0?0:new[]{63,6,91,79,102,109,125,7,127,111}[n];

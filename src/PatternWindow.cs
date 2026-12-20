@@ -58,7 +58,11 @@ sealed partial class PatternWindow:DeckWindow {
     void FocusPattern(int index){
         if(Index==index)return;
         Index=index;Invalidate();Workspace.Editor.Sync();
-        if(Bank!=null && Workspace.Editor.Visible)Workspace.Samples.Follow(Bank.GetTrack(Index,Workspace.Editor.Part).Slot);
+        FollowEditorSample(index);
+    }
+    internal void FollowEditorSample(int index){
+        if(Workspace.Editor.Visible && Workspace.Main.TrackSample(index,Workspace.Editor.Part) is int slot)
+            Workspace.Samples.Follow(slot);
     }
     internal void SelectPattern(int index)=>MarkPattern(index,Keys.None);
     protected override void OnMouseWheel(MouseEventArgs e){
@@ -71,8 +75,10 @@ sealed partial class PatternWindow:DeckWindow {
         if(Bank!=null)switch(key){
             case Keys.Control|Keys.Z:Workspace.Main.UndoRecentPattern();return true;
             case Keys.Enter:
-                if(TrackColumn && parts.Current>=0)Workspace.Main.SelectSound(false,Bank.GetTrack(Index,parts.Current).Slot);
-                else Workspace.Main.SelectSound(true,Index);
+                if(TrackColumn && parts.Current>=0){
+                    if(Workspace.Main.TrackSample(Index,parts.Current) is not int slot)return true;
+                    Workspace.Main.SelectSound(false,slot);
+                }else Workspace.Main.SelectSound(true,Index);
                 Workspace.Main.PlaySound();return true;
             case Keys.Left:SelectPattern(Index-1);return true;
             case Keys.Right:SelectPattern(Index+1);return true;
@@ -82,6 +88,8 @@ sealed partial class PatternWindow:DeckWindow {
     protected override int HitBody(int x,int y){
         if(Bank==null)return 0;
         if(y>=BottomRow)return 0;
+        // Na samym padzie pierwszeństwo ma edycja, nawet pod ruchomą kreską odsłuchu.
+        if(x>=Grid && y>=TrackTop && GridPad(x,y) is int pad)return pad;
         if(y>=TopRow && x>=Grid-3 && x<W-15 && Workspace.Main.CanListen){
             int line=HeadX();
             if(line>=0 && (y<TrackTop || Math.Abs(x-line)<=3))return Timeline;
@@ -95,6 +103,7 @@ sealed partial class PatternWindow:DeckWindow {
         return 0;
     }
     protected override void OnMouseDown(MouseEventArgs e){
+        if(down!=0 || BeginGridPaint(e))return;
         base.OnMouseDown(e);
         if(down==Timeline){
             double pos=GridPosition((int)(e.X/ScaleUI));
@@ -103,9 +112,11 @@ sealed partial class PatternWindow:DeckWindow {
     }
     protected override void OnMouseMove(MouseEventArgs e){
         base.OnMouseMove(e);
+        if(gridDraft!=null){ExtendGridPaint();return;}
         if(down==Timeline)Workspace.Main.DragSound(Math.Clamp(AdjustTo(GridPosition((int)(e.X/ScaleUI))),0,1));
     }
     protected override void OnMouseUp(MouseEventArgs e){
+        if(gridDraft!=null){CommitGridPaint(e.Button);return;}
         if(e.Button==MouseButtons.Left && down==Timeline)Workspace.Main.DropSound();
         base.OnMouseUp(e);
         if(e.Button!=MouseButtons.Right || down!=0 || RolledUp || !Workspace.Main.CanOrganize)return;
@@ -129,11 +140,12 @@ sealed partial class PatternWindow:DeckWindow {
         patternMenu.Items[2].Enabled=CanExport(index);
         sendSeparator.Visible=sendPatterns.Visible=owner==this;
         sendPatterns.Text=T("Wyślij zmienione patterny do Volki…");
-        sendPatterns.Enabled=Workspace.Main.CanSend(true);
+        sendPatterns.Enabled=Workspace.Main.CanRequestSend(true) && !Workspace.Main.WaitingToSend;
         patternMenu.Show(owner,location);
         Invalidate();
     }
     protected override void OnMouseCaptureChanged(EventArgs e){
+        if(!Capture)gridDraft=null;
         if(!Capture && down==Timeline)Workspace.Main.DropSound();
         base.OnMouseCaptureChanged(e);
     }
@@ -164,7 +176,7 @@ sealed partial class PatternWindow:DeckWindow {
         int start=Divider+14,grid=Grid;
         Label(T("SLOT"),start,TopRow,42,21,12,tracks.Muted,true,true);
         Label(T("SAMPEL"),start+44,TopRow,grid-start-45,21,12,tracks.Muted,true,true);
-        int mask=Bank.ActiveSteps(Index);
+        int mask=PreviewMask(Bank.ActiveSteps(Index),-1);
         for(int s=0;s<16;s++){
             bool skipped=(mask&(1<<s))==0;
             if(s==Workspace.Main.PlayingStep)
@@ -176,6 +188,7 @@ sealed partial class PatternWindow:DeckWindow {
             var area=TrackArea(i);
             int y=area.Top,h=area.Height;
             var track=Bank.GetTrack(Index,i);
+            int hits=PreviewMask(track.Steps,i);
             var slot=Bank.Slots[track.Slot];
             bool editing=(TrackColumn || Workspace.Editor.Visible) && PartMarked(i);
             if(Classic && editing){
@@ -187,10 +200,13 @@ sealed partial class PatternWindow:DeckWindow {
             Label($"{track.Slot:000}",start,y,42,h,14,editing?tracks.Highlight:tracks.Number,true,true);
             Label(SampleCaption(slot),start+44,y,grid-start-47,h,13,editing?tracks.Highlight:slot.Pcm.Length==0?tracks.Muted:tracks.Text,false,true);
             for(int s=0;s<16;s++){
-                bool on=(track.Steps&(1<<s))!=0,active=(mask&(1<<s))!=0;
-                int x=Step(s),w=Step(s+1)-x-(s%4==3?4:0)-2;
-                DrawStep(x,y+(h-14)/2,w,on,active);
-                if(s==Workspace.Main.PlayingStep)Rim(x-1,y+(h-14)/2-1,w+2,16,IsWinamp?gold:red,IsWinamp?gold:red);
+                bool on=(hits&(1<<s))!=0,active=(mask&(1<<s))!=0;
+                var pad=GridRect(area,s);
+                DrawStep(pad.X,pad.Y,pad.Width,on,active);
+                if(s==Workspace.Main.PlayingStep || hover==GridBase+i*16+s){
+                    int color=hover==GridBase+i*16+s?tracks.Text:IsWinamp?gold:red;
+                    Rim(pad.X-1,pad.Y-1,pad.Width+2,16,color,color);
+                }
             }
         }
         int head=HeadX();
@@ -203,7 +219,9 @@ sealed partial class PatternWindow:DeckWindow {
             Workspace.Editor.Visible?"WYBIERZ TRACK DO EDYCJI":Workspace.AutoEditor?
             "WYBIERZ PATTERN LUB TRACK":"KLIKNIJ TRACK, ABY POKAZAĆ SAMPEL";
         DrawSampleTarget();
-        Label(DropHint??(ActiveMarks.Count>1 && !Bank.OverLimit?$"{GroupLabel}    •    Ctrl + ↑ / ↓    •    Del    •    Ctrl + Z":T(footer)),13,H-26,W-36,22,12,Bank.OverLimit?(IsWinamp?gold:0x94151b):FrameText,true,true);
+        string hint=Bank.OverLimit?footer:hover>=GridBase?GridHint():
+            ActiveMarks.Count>1?$"{GroupLabel}    •    Ctrl + ↑ / ↓    •    Del    •    Ctrl + Z":T(footer);
+        Label(DropHint??hint,13,H-26,W-36,22,12,Bank.OverLimit?(IsWinamp?gold:0x94151b):FrameText,true,true);
     }
     void DrawStep(int x,int y,int width,bool on,bool active){
         if(IsVolca){

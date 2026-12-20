@@ -98,6 +98,7 @@ sealed partial class Desk {
                     error=true;
                     Restore(LostConnection,"Podłącz Volkę ponownie.");
                 }else if(now && (returning || info.Operation is "GOTOWY" or "BRAK USB" or "BŁĄD USB 43" or "KILKA URZĄDZEŃ")){
+                    if(!waitingForWorker)uploadBlocked=false;
                     error=retryPending=false;
                     UpdateInfo(info with{Operation=pending==null?"GOTOWY":"VOLCA PODŁĄCZONA",
                         Detail=pending==null?"▼  Pobierz bibliotekę  (Ctrl+D)":"Biblioteka na komputerze bez zmian."});
@@ -121,21 +122,24 @@ sealed partial class Desk {
         _=>"Nie udało się ustalić sposobu zasilania gniazd. Przepięcie samego przewodu Volki ogranicza przerwę do jednego urządzenia."
     };
     enum Decision { Cancel,Retry,Hub }
-    Decision ConfirmHub(UsbView view,HubUsage clients,bool stalled){
+    Decision ConfirmHub(UsbView view,HubUsage clients,bool stalled,bool upload){
         var hub=view.Hub!;
-        var retry=new TaskDialogButton(T("Spróbuj ponownie"));
-        var reset=new TaskDialogButton(T("Restartuj cały hub"));
-        var cancel=TaskDialogButton.Cancel;
+        var retry=new PromptButton(T("Spróbuj ponownie"));
+        var reset=new PromptButton(T("Restartuj cały hub"));
+        var cancel=new PromptButton(T("Anuluj"));
         string reason=stalled && view.Device!.Volca?T("Windows nie zakończył otwierania MIDI. Możesz ponowić próbę lub zrestartować wspólny hub."):
             view.Device!.Volca?T("Samo odświeżenie Volki nie przywróciło połączenia."):
             $"{T("Windows zgłasza kod 43 na ostatnim porcie Volki")} ({view.Device.Port}). {T("Sprawdź, czy nadal jest tam Volka.")}";
-        var choice=ShowPrompt(new TaskDialogPage{
+        var choice=ShowPrompt(new PromptPage{
             Caption="VolcaDesk • Hub USB",Heading=T("Rozłączyć także inne urządzenia USB?"),
             Text=reason+" "+T("Restart tego huba na chwilę rozłączy poniższe urządzenia. Programy pozostaną otwarte.")+"\n\n"+
-                clients.Describe(hub,Workspace.Language)+"\n\n"+T("Zapisz pracę i bezpiecznie odłącz dyski. „Spróbuj ponownie” powtórzy odbiór bez resetu USB."),
-            Expander=new TaskDialogExpander{CollapsedButtonText=T("Zasilanie huba"),ExpandedButtonText=T("Ukryj zasilanie huba"),
+                clients.Describe(hub,Workspace.Language)+"\n\n"+T(upload?
+                    "Zapisz pracę i bezpiecznie odłącz dyski. „Spróbuj ponownie” pomija reset USB. Przed wysyłką ponownie potwierdzisz zakres.":
+                    "Zapisz pracę i bezpiecznie odłącz dyski. „Spróbuj ponownie” powtórzy odbiór bez resetu USB."),
+            Notice=upload?T("Zapis na Volce nie rozpoczął się."):"",
+            Expander=new PromptDetails{CollapsedButtonText=T("Zasilanie huba"),ExpandedButtonText=T("Ukryj zasilanie huba"),
                 Text=T(PowerNotice(hub.Power))+" "+T("Restart w Windows może nie odciąć zasilania.")},
-            Icon=TaskDialogIcon.Warning,Buttons={retry,reset,cancel},DefaultButton=retry,AllowCancel=true
+            Buttons={retry,reset,cancel},DefaultButton=retry
         });
         return choice==reset?Decision.Hub:choice==retry?Decision.Retry:Decision.Cancel;
     }
@@ -160,10 +164,14 @@ sealed partial class Desk {
         if(!now.Volca)return UsbTopology.IsPortFault(before,now);
         return now.Id==before.Id && !now.Reappeared(before);
     }
-    // Tylko błąd pobierania rozpoczętego przez użytkownika uruchamia tę ścieżkę.
-    // Każda próba przesuwa się o co najmniej jeden etap. Nigdy nie powtarzamy resetu.
-    async Task Recover(RecoveryStep next,UsbNode? target){
+    // Po błędzie otwarcia przed wysyłką wolno tylko wrócić do wyboru zakresu.
+    // Pobranie w tym miejscu zastąpiłoby lokalną bibliotekę użytkownika.
+    sealed class UploadRecovery {
+        internal bool Prompted,Retry;
+    }
+    async Task Recover(RecoveryStep next,UsbNode? target,UploadRecovery? upload=null){
         if(Busy || Recovering || ClosedForRecovery || RestartPending)return;
+        if(upload!=null && next!=RecoveryStep.Stalled)return;
         if(next==RecoveryStep.Midi){
             Log("Otwieram od nowa tylko wejście i wyjście MIDI Volki.");
             await TransferCore(RecoveryStep.Device,target,true);
@@ -212,14 +220,15 @@ sealed partial class Desk {
                     if(ClosedForRecovery)return;
                     ct.ThrowIfCancellationRequested();
                     limit.CancelAfter(Timeout.Infinite);
-                    choice=ConfirmHub(view,users,stalled);
+                    if(upload!=null)upload.Prompted=true;
+                    choice=ConfirmHub(view,users,stalled,upload!=null);
                     limit.CancelAfter(RepairLimitMs);
                     ct.ThrowIfCancellationRequested();
                 }
                 if(choice==Decision.Retry)resume=RecoveryStep.None;
                 else if(choice==Decision.Hub){
                     Log(others?"Potwierdzono restart wspólnego huba.":"Na hubie jest tylko Volka. Odświeżam hub.");
-                    var result=await Restart(view,true,hubId,ct,stalled);
+                    var result=await Restart(view,true,hubId,ct,stalled,upload!=null);
                     if(result.Ready)resume=RecoveryStep.None;
                 }else if(!stalled)RecoveryError("Anulowano restart huba.");
             }
@@ -227,7 +236,7 @@ sealed partial class Desk {
             if(!ClosedForRecovery){
                 error=retryPending=true;
                 Restore(cancel.IsCancellationRequested?"PRZERWANO NAPRAWĘ":"LIMIT NAPRAWY",
-                    RestartPending?"Windows kończy restart USB w tle.":"Sprawdź USB Volki i ponów pobieranie.");
+                    RestartPending?"Windows kończy restart USB w tle.":upload!=null?"Sprawdź USB Volki i ponów wysyłkę.":"Sprawdź USB Volki i ponów pobieranie.");
             }
         }catch(Win32Exception ex) when(ex.NativeErrorCode==1223){
             if(!ClosedForRecovery)RecoveryError("Anulowano zgodę administratora.");
@@ -235,28 +244,34 @@ sealed partial class Desk {
             if(!ClosedForRecovery)RecoveryError(ex is TimeoutException?"Windows nie zwrócił stanu USB.":ex.Message);
         }finally{
             recovery=null;
+            if(upload!=null)retryPending=false;
             if(!ClosedForRecovery){Invalidate();Workspace.RefreshReceiveButtons();}
         }
-        if(resume.HasValue && !ct.IsCancellationRequested && !ClosedForRecovery)await TransferCore(resume.Value,target,true);
+        if(!resume.HasValue || ct.IsCancellationRequested || ClosedForRecovery)return;
+        if(upload!=null){upload.Retry=true;return;}
+        await TransferCore(resume.Value,target,true);
     }
     void RecoveryError(string message){
         error=retryPending=true;
         Restore("SPRAWDŹ MIDI",message);
     }
-    async Task FinishLate(Task<int> operation){
+    async Task FinishLate(Task<int> operation,bool upload){
         string message;
         try{
             int code=await operation;
-            message=code==0?"Windows zakończył restart. Sprawdź odbiór.":$"Błąd restartu w Windows (kod {code}).";
+            message=code!=0?$"Błąd restartu w Windows (kod {code}).":
+                upload?"Windows zakończył restart. Sprawdź MIDI przed wysyłką.":"Windows zakończył restart. Sprawdź odbiór.";
         }catch(Win32Exception ex) when(ex.NativeErrorCode==1223){
             message="Anulowano zgodę administratora.";
         }catch(Exception ex){message=ex.Message;}
         if(ClosedForRecovery || operation!=restart)return;
         if(info.Operation is "RESTART W TLE" or "PRZERWANO NAPRAWĘ" or "LIMIT NAPRAWY")Restore("SPRAWDŹ MIDI",message);
         else Log(message);
+        if(upload)CheckWorkerRelease();
+        Workspace.RefreshReceiveButtons();
         Invalidate();
     }
-    async Task<(bool Ready,UsbView? Fault)> Restart(UsbView view,bool hub,string id,CancellationToken ct,bool stalled=false){
+    async Task<(bool Ready,UsbView? Fault)> Restart(UsbView view,bool hub,string id,CancellationToken ct,bool stalled=false,bool upload=false){
         StopAudio();preview=false;
         Restore(hub?"RESTART HUBA":"RESTART VOLKI","Zwalniam połączenie VolcaDesk…");
         var device=view.Device!;
@@ -285,14 +300,14 @@ sealed partial class Desk {
         int code;
         try{code=await restart.WaitAsync(TimeSpan.FromMilliseconds(RestartLimitMs),ct);}
         catch(OperationCanceledException) when(ct.IsCancellationRequested){
-            _=FinishLate(restart);
+            _=FinishLate(restart,upload);
             throw;
         }
         catch(TimeoutException){
             if(!ClosedForRecovery){
                 retryPending=true;
-                Restore("RESTART W TLE","Windows kończy restart. Ponów tylko MIDI.");
-                _=FinishLate(restart);
+                Restore("RESTART W TLE",upload?"Windows kończy restart USB w tle.":"Windows kończy restart. Ponów tylko MIDI.");
+                _=FinishLate(restart,upload);
             }
             return default;
         }
@@ -313,7 +328,7 @@ sealed partial class Desk {
                 (found.SamePort(device) || found.Id==device.Id)){
                 Observe(current);
                 error=false;retryPending=false;
-                Restore("USB GOTOWE","Windows widzi Volkę. Sprawdź odbiór MIDI.");
+                Restore("USB GOTOWE",upload?"Sprawdź USB Volki i ponów wysyłkę.":"Windows widzi Volkę. Sprawdź odbiór MIDI.");
                 return (true,null);
             }
             if(current?.KnownFault==true && i>=2)break;

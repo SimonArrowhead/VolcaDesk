@@ -22,7 +22,7 @@ sealed partial class PatternImportDialog {
             }
             Library.Check(p.Text!.Contains("Piano roll"),"Brak podpowiedzi eksportu do MIDI");
             errors++;
-            return TaskDialogButton.OK;
+            return PromptButton.OK;
         };
         void Click(string filename,int part=-1){
             pick=Path.Combine(folder,filename);

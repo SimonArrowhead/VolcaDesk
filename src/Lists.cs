@@ -172,10 +172,13 @@ sealed partial class SampleWindow:ListWindow {
         Label(T("CZAS"),W-210,30,73,22,11,FrameText,true,false,2);
         Label(T("ROZMIAR"),W-138,30,94,22,11,FrameText,true,false,2);
         DrawRows();
+        var sendStatus=Workspace.Main.SendStatus;
         string info=Workspace.Main.Importing?Workspace.Main.ImportProgress:
             dropSlot>=0 && dropCount>1?$"{T("SLOT")}  {dropSlot:000}   × {dropCount}":
             dropSlot>=0?(dragSlot>=0?$"{T("ZAMIEŃ")}  {dragSlot:000}  ↔  {dropSlot:000}":$"{T("SLOT")}  {dropSlot:000}"):
             Bank.OverLimit?DeviceCapacity.Excess(Bank.Size,language:Workspace.Language):
+            Workspace.Main.WaitingToSend?$"{T(sendStatus)}   {Workspace.Main.SendWaitSeconds} s":
+            sendStatus.Length>0?sendStatus:
             marks.Count>1?$"{T("Zaznaczono")}  {SelectedSlots.Length}  •  Ctrl+↑/↓":
             hover is >0 and <=200?$"{T("Zamień")}   Ctrl + ↑ / ↓":$"{T("BIBLIOTEKA")}   {Bank.Used} / 200";
         Label(T(info),13,SendButton.Y,W-205,SendButton.Height,12,Bank.OverLimit?(IsWinamp?gold:0x94151b):FrameText,true,true);

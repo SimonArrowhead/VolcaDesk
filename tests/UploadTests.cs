@@ -155,8 +155,7 @@ static partial class Tests {
             else Library.Check(page.Buttons.All(b=>b.Text!=all),"Dodatkowy wybór tylko przy obu grupach");
             var answer=page.Buttons.Single(b=>b.Text==choice);
             if(!native)return answer;
-            page.Created+=(_,_)=>form.BeginInvoke(()=>answer.PerformClick());
-            return TaskDialog.ShowDialog(form,page);
+            return ClickPrompt(form,page,answer);
         };
         void Send(string option){
             choice=option;
@@ -184,12 +183,12 @@ static partial class Tests {
             wire.Messages.SequenceEqual(new[]{(0x4e,5),(0x4f,5),(0x4d,8)}) &&
             form.Status=="WYSŁANO ZMIANY" && form.Detail.Contains("2 z 2") && form.TransferStep==216 &&
             !samples.SendEnabled && !form.Changes.Any && io.source.Slots[5].Name=="Snare A" &&
-            io.source.PatternName(8)=="Beat A","Jeden natywny monit, jedna sesja i potwierdzone obie grupy");
+            io.source.PatternName(8)=="Beat A","Jeden monit, jedna sesja i potwierdzone obie grupy");
 
         form.SetName(false,1,"Hit");form.SetName(true,1,"Verse A");form.SetName(true,7,"Verse B");
         wire.RejectAt=wire.Messages.Count+4;
         Send(all);
-        Library.Check(errors==2 && notice.Contains("Pattern 08") && form.Detail.Contains("2 z 3") &&
+        Library.Check(errors==2 && notice.Contains("Pattern 08") && notice.Contains("mogła już zapisać") && form.Detail.Contains("2 z 3") &&
             !form.CanSend(false) && form.Changes.Indices(true).SequenceEqual([7]) && form.TransferStep==144,
             "Po odmowie drugiego patternu pozostaje tylko jego gwiazdka");
         int written=wire.Messages.Count;
@@ -225,7 +224,7 @@ static partial class Tests {
             wire.Messages[^2]==(0x4e,199) && wire.Messages[^1]==(0x4d,0) && !form.Changes.Any,
             "Wspólny monit wymienia oba usunięcia");
         form.MarkSaved();form.Close();Until(()=>form.IsDisposed);
-        Console.WriteLine("OK Send all, native dialog, one session, preflight, samples before patterns, partial failure, Esc, retry, clear");
+        Console.WriteLine("OK Send all, skinned dialog, one session, preflight, samples before patterns, partial failure, Esc, retry, clear");
     }
 
     static void UploadTests(string? preview){

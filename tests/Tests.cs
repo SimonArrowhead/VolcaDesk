@@ -379,6 +379,13 @@ static partial class Tests {
     }
     [STAThread] static void Main(string[] args){
         ApplicationConfiguration.Initialize();
+        if(args is ["--test-open",var path]){ShellLibraryTest(path);return;}
+        if(args is ["--check-github"]){
+            var live=DeskRelease.Fetch(default).GetAwaiter().GetResult();
+            Library.Check(live!=null && DeskRelease.Notes(live.Body,UiLanguage.English).Length>0,"GitHub Releases");
+            Console.WriteLine("Latest GitHub release "+live!.Number+" / installed "+DeskRelease.Installed);
+            return;
+        }
         // Jak w programie, Progress<T> i kontynuacje muszą trafiać do pętli okna.
         using var context=new ApplicationContext();
         Exception? failed=null;
@@ -390,6 +397,10 @@ static partial class Tests {
                     start.Workspace.CheckTaskbarReturn();
                     start.Close();
                 }
+                PromptTests(args.FirstOrDefault());
+                UploadRecoveryTests();
+                UpdateTests();
+                OpenLibraryTests();
                 PatternSelectionTests(args.FirstOrDefault());
                 PatternDropTests(args.FirstOrDefault());
                 MultiSelectionTests(args.FirstOrDefault());

@@ -8,20 +8,20 @@ sealed partial class Desk {
     internal bool OpeningAudio=>loadingAudio!=null;
     PlayMode previousMode;
     internal void AudioNotice(string heading,string message){
-        if(!IsDisposed && !Disposing)ShowPrompt(new TaskDialogPage{
-            Caption="VolcaDesk",Heading=T(heading),Text=T(message),Icon=TaskDialogIcon.Warning,Buttons={TaskDialogButton.OK}
+        if(!IsDisposed && !Disposing)ShowPrompt(new PromptPage{
+            Caption="VolcaDesk",Heading=T(heading),Text=T(message),Buttons={PromptButton.OK}
         });
     }
     bool LeaveFile(Action afterSave){
         if(WritingAudio)return false;
         if(Clip is not {Dirty:true} clip)return true;
-        var save=new TaskDialogButton(T("Zapisz…"));
-        var discard=new TaskDialogButton(T("Nie zapisuj"));
-        var choice=ShowPrompt(new TaskDialogPage{
+        var save=new PromptButton(T("Zapisz…"));
+        var discard=new PromptButton(T("Nie zapisuj"));
+        var choice=ShowPrompt(new PromptPage{
             Caption="VolcaDesk",Heading=T("Masz niezapisane zmiany pliku audio."),
             Text=Path.GetFileName(clip.FilePath)+"\n"+T("Zapis biblioteki nie zmienia oryginału na dysku."),
-            Icon=TaskDialogIcon.Warning,Buttons={save,discard,new TaskDialogButton(T("Anuluj"))},
-            DefaultButton=save,AllowCancel=true
+            Buttons={save,discard,new PromptButton(T("Anuluj"))},
+            DefaultButton=save
         });
         if(choice==save){
             UseClip(clip);
@@ -72,15 +72,15 @@ sealed partial class Desk {
     internal async Task SaveAudio(bool export,Action? afterSave=null){
         if(Disk is not {} clip || !CanOrganize || loadingAudio!=null)return;
         if(!export){
-            var replace=new TaskDialogButton(T("Nadpisz oryginał"));
-            var wav=new TaskDialogButton(T("WAV dla Volki…"));
-            var answer=ShowPrompt(new TaskDialogPage{
+            var replace=new PromptButton(T("Nadpisz oryginał"));
+            var wav=new PromptButton(T("WAV dla Volki…"));
+            var answer=ShowPrompt(new PromptPage{
                 Caption="VolcaDesk",Heading=T("Nadpisać oryginalny plik audio?"),
                 Text=clip.FilePath+"\n\n"+T("Zapiszesz tylko fragment A–B z ustawioną prędkością i poziomem. ")+
                     T("Nadpisanie zachowuje kanały i częstotliwość źródła. Możesz utracić dodatkowe metadane. Ponowna kompresja stratna może pogorszyć jakość.")+
                     (clip.Compatible?"":"\n"+T("Aby uzyskać zgodny format, wybierz WAV dla Volki.")),
-                Icon=TaskDialogIcon.Warning,Buttons={replace,wav,new TaskDialogButton(T("Anuluj"))},
-                DefaultButton=wav,AllowCancel=true
+                Buttons={replace,wav,new PromptButton(T("Anuluj"))},
+                DefaultButton=wav
             });
             if(answer!=replace && answer!=wav)return;
             export=answer==wav;

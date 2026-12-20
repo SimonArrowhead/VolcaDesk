@@ -5,6 +5,14 @@ sealed class PortBusyException():InvalidOperationException("VolcaPort nadal dzia
 
 sealed class PortOpenTimeoutException():TimeoutException("Moduł MIDI przestał odpowiadać.");
 
+sealed class MidiReplyTimeoutException(byte[] request,int received):TimeoutException(
+    request.Length==6 && received==0?"Volca nie odpowiedziała na pytanie o model.":"Brak pełnej odpowiedzi Volki."){
+    internal readonly int Received=received;
+    internal readonly bool Identity=request.Length==6;
+    internal readonly int Command=request.Length==6?0x50:request[6];
+    internal readonly int Index=request.Length<=8?-1:request[6] is 0x1d or 0x4d?request[7]:request[7]+128*request[8];
+}
+
 sealed class Receiver:IWriter {
     readonly Process worker;
     readonly BinaryWriter send;
@@ -50,7 +58,7 @@ sealed class Receiver:IWriter {
         worker.BeginErrorReadLine();
         send=new(worker.StandardInput.BaseStream);read=new(worker.StandardOutput.BaseStream);
         void StopOpening(){opening?.Stopping(worker);Stop();}
-        try{AwaitOpening(()=>ReadReply(true),StopOpening,CloseStreams,TimeSpan.FromMilliseconds(8500),ct);}
+        try{AwaitOpening(()=>ReadReply(read,null),StopOpening,CloseStreams,TimeSpan.FromMilliseconds(8500),ct);}
         catch(Exception ex) when(ex is not (PortOpenTimeoutException or OperationCanceledException)){
             // Zwykła odpowiedź z błędem pozwala zamknąć porty w module.
             Dispose();throw;
@@ -79,11 +87,12 @@ sealed class Receiver:IWriter {
         try{if(!worker.HasExited)worker.Kill();}
         catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
     }
-    byte[] ReadReply(bool opening){
+    internal static byte[] ReadReply(BinaryReader read,byte[]? request){
         int n=read.ReadInt32();
         if(n==-1)throw new IOException(read.ReadString());
         if(n==-2)throw new InvalidDataException(read.ReadString());
-        Library.Check(opening?n==0:n is >0 and <=10000000,"Niepoprawny rozmiar danych MIDI.");
+        if(n==-3 && request!=null)throw new MidiReplyTimeoutException(request,read.ReadInt32());
+        Library.Check(request==null?n==0:n is >0 and <=10000000,"Niepoprawny rozmiar danych MIDI.");
         byte[] data=new byte[n];read.BaseStream.ReadExactly(data);return data;
     }
     byte[] Exchange(byte[] request,int ms,CancellationToken ct,bool write=false){
@@ -96,7 +105,7 @@ sealed class Receiver:IWriter {
         using var grace=ct.Register(()=>limit.CancelAfter(3500));
         try{
             send.Write(write?-request.Length:request.Length);send.Write(ms);send.Write(request);send.Flush();
-            return ReadReply(false);
+            return ReadReply(read,request);
         }catch(IOException) when(limit.IsCancellationRequested){
             ct.ThrowIfCancellationRequested();throw new TimeoutException("Moduł MIDI przestał odpowiadać.");
         }

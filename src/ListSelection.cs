@@ -25,12 +25,12 @@ sealed class ListSelection {
         anchor=Current=rows.Count==0?-1:rows.Contains(focus)?focus:rows.Min;
         Pinned=true;
     }
-    internal void Change(int index,Keys keys){
+    internal void Change(int index,Keys keys,Predicate<int>? include=null){
         bool toggle=keys.HasFlag(Keys.Control);
         if(keys.HasFlag(Keys.Shift)){
             if(anchor<0)anchor=index;
             if(!toggle)rows.Clear();
-            for(int i=Math.Min(anchor,index);i<=Math.Max(anchor,index);i++)rows.Add(i);
+            for(int i=Math.Min(anchor,index);i<=Math.Max(anchor,index);i++)if(include==null || include(i))rows.Add(i);
             Current=index;
         }else if(toggle){
             anchor=index;
@@ -82,7 +82,13 @@ sealed partial class ExplorerWindow {
     void MarkFile(int index,Keys keys){
         if(listing || files.Length==0)return;
         index=Math.Clamp(index,0,files.Length-1);
-        marks.Change(index,keys);
+        if(keys.HasFlag(Keys.Shift) && files[index].IsLibrary){
+            int step=index>marks.Current?1:-1;
+            while(index>=0 && index<files.Length && files[index].IsLibrary)index+=step;
+            if(index<0 || index>=files.Length)return;
+        }
+        if(files[index].IsLibrary || LibrarySelected)marks.Single(index);
+        else marks.Change(index,keys,i=>!files[i].IsLibrary);
         if(index<fileFirst || index>=fileFirst+FileRows)ScrollList(false,index-FileRows/2);
         else Invalidate();
     }

@@ -15,7 +15,7 @@ abstract partial class DeckWindow {
     protected int FrameText=>IsWinamp?0xf0f0f7:ink;
     protected int FrameDetail=>IsWinamp?0xc1c4d7:edge;
     protected int Signal=>IsWinamp?phosphor:led;
-    protected sealed record TableColors(int Background,int Stripe,int Hover,int Selection,int Text,int Number,int Muted,int Highlight){
+    internal sealed record TableColors(int Background,int Stripe,int Hover,int Selection,int Text,int Number,int Muted,int Highlight){
         public static readonly TableColors Dark=new(screen,0x252527,0x434345,selected,pale,led,muted,white);
         public static readonly TableColors Pearl=new(0xedecea,0xdedcda,0xfdfcfb,0xfff9f6,0x232122,0x393638,0x565354,0x971c22);
         public static readonly TableColors Silver=new(0xc3c0bf,0xb9b6b5,0xe3e0de,0xfff9f6,0x191818,0x191818,0x393737,0x971c22);
@@ -23,7 +23,8 @@ abstract partial class DeckWindow {
         public static readonly TableColors Graphite=new(0x282c30,0x32373b,0x484e54,0x454c51,0xf3f4f4,0xd2d8dc,0xb7bec3,white);
         public static readonly TableColors Winamp=new(0x030605,0x080e0c,0x15312a,0x142099,0x54f76a,0x91ff6c,0x95ac99,white);
     }
-    protected TableColors ListColors=>Theme switch {
+    protected TableColors ListColors=>ListPalette(Theme);
+    internal static TableColors ListPalette(Appearance theme)=>theme switch {
         Appearance.Volca=>TableColors.Pearl,Appearance.Studio=>TableColors.Steel,Appearance.Winamp=>TableColors.Winamp,_=>TableColors.Dark
     };
     protected TableColors TrackColors=>Theme switch {
@@ -93,15 +94,16 @@ abstract partial class DeckWindow {
         Button(ReceiveAction,r.X,r.Y,r.Width,r.Height);
         Label(T(Workspace.Main.ReceiveLabel),r.X,r.Y,r.Width,r.Height,13,ink,true,false,1);
     }
-    protected override void OnPaint(PaintEventArgs e){
-        if(ClientSize.Width<=0 || ClientSize.Height<=0)return;
-        g=e.Graphics;g.ScaleTransform(ScaleUI,ScaleUI);g.TextRenderingHint=TextRenderingHint.AntiAliasGridFit;
-        var (topColor,bottomColor,titleColor)=Theme switch{
+    internal static (int Top,int Bottom,int Title) FramePalette(Appearance theme)=>theme switch{
             Appearance.Volca=>(0xfaf9f8,0xe5e2e0,0xf0edeb),
             Appearance.Studio=>(0xe6e9eb,0xb5babf,0xd0d5d9),
             Appearance.Winamp=>(0x434462,0x222236,0x1d1e30),
             _=>(0xf7f7f5,0xcececb,0xe0e0de)
         };
+    protected override void OnPaint(PaintEventArgs e){
+        if(ClientSize.Width<=0 || ClientSize.Height<=0)return;
+        g=e.Graphics;g.ScaleTransform(ScaleUI,ScaleUI);g.TextRenderingHint=TextRenderingHint.AntiAliasGridFit;
+        var (topColor,bottomColor,titleColor)=FramePalette(Theme);
         int frameHeight=RolledUp?BarHeight:H;
         Gradient(0,0,W,frameHeight,topColor,bottomColor);
         if(IsWinamp){

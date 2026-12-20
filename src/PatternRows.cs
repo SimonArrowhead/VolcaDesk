@@ -7,8 +7,8 @@ sealed partial class Desk {
         int[] targets=rows.Where(i=>tracks?!bank.DefaultPart(index,i) || (assignedParts[index]&(1<<i))!=0:
             !Library.PatternEmpty(bank.Patterns[i]) || assignedParts[i]!=0).ToArray();
         if(targets.Length==0)return;
-        var remove=new TaskDialogButton(T("Usuń z biblioteki"));
-        var cancel=new TaskDialogButton(T("Anuluj"));
+        var remove=new PromptButton(T("Usuń z biblioteki"));
+        var cancel=new PromptButton(T("Anuluj"));
         string numbers=string.Join(", ",targets.Select(i=>$"{i+1:00}"));
         string heading=tracks?$"{T("Wyczyścić tracki?")}   PTN {index+1:00}":
             targets.Length==1?$"{T("Usunąć pattern")} {numbers}  •  {bank.PatternName(targets[0])}?":T("Wyczyścić patterny?");
@@ -16,9 +16,9 @@ sealed partial class Desk {
             (targets.Length==1?T("Wyczyścisz 10 tracków w lokalnej bibliotece. Sample i numery pozostałych patternów pozostaną bez zmian. ")+
                 T("Na instrumencie pattern zniknie dopiero po wysłaniu."):$"{T("PATTERNY")}   {numbers}\n\n"+
                 T("Wyczyścisz wszystkie tracki tych patternów. Sample pozostaną w bibliotece."));
-        if(ShowPrompt(new TaskDialogPage{
-            Caption="VolcaDesk",Heading=heading,Text=text,Icon=TaskDialogIcon.Warning,
-            Buttons={remove,cancel},DefaultButton=cancel,AllowCancel=true
+        if(ShowPrompt(new PromptPage{
+            Caption="VolcaDesk",Heading=heading,Text=text,
+            Buttons={remove,cancel},DefaultButton=cancel
         })!=remove || pending!=bank || !CanOrganize || Audio.Scrubbing)return;
         var patches=new Dictionary<int,PatternPatch>();
         if(tracks){

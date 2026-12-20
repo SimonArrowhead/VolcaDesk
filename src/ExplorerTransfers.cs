@@ -94,19 +94,19 @@ sealed partial class Desk {
     }
 
     internal void DeleteFiles(ExplorerWindow.AudioEntry[] files){
-        if(!CanOrganize || files.Length==0 || Audio.Scrubbing)return;
+        if(!CanOrganize || files.Length==0 || Audio.Scrubbing || files.Any(f=>f.IsLibrary))return;
         var explorer=Workspace.Explorer;
-        var recycle=new TaskDialogButton(T("Przenieś do Kosza"));
-        var cancel=new TaskDialogButton(T("Anuluj"));
+        var recycle=new PromptButton(T("Przenieś do Kosza"));
+        var cancel=new PromptButton(T("Anuluj"));
         bool dirty=Clip is {Dirty:true} clip && files.Any(f=>f.Path.Equals(clip.FilePath,StringComparison.OrdinalIgnoreCase));
         string names=string.Join("\n",files.Take(8).Select(f=>Path.GetFileName(f.Path)));
         if(files.Length>8)names+=$"\n… +{files.Length-8}";
-        if(ShowPrompt(new TaskDialogPage{
+        if(ShowPrompt(new PromptPage{
             Caption="VolcaDesk",Heading=$"{T("Usunąć pliki z dysku?")}  ({files.Length})",
             Text=explorer.Folder+"\n\n"+names+"\n\n"+
                 (dirty?T("Utracisz niezapisane zmiany wybranego nagrania.")+"\n":"")+
                 T("Biblioteka pozostanie bez zmian. Ctrl+Z przywraca pliki z Kosza w tej sesji."),
-            Buttons={recycle,cancel},DefaultButton=cancel,AllowCancel=true,Icon=TaskDialogIcon.Warning
+            Buttons={recycle,cancel},DefaultButton=cancel
         })!=recycle || !CanOrganize)return;
         CancelOpen();
         WritingAudio=true;

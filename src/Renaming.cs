@@ -1,7 +1,7 @@
 using System.Text;
 namespace VolcaDesk;
 
-sealed class RenameDialog:Form {
+sealed class RenameDialog:SkinnedDialog {
     internal readonly TextBox Input=new();
     static int Limit(bool pattern)=>pattern?32:24;
     internal static string? Error(bool pattern,string value){
@@ -10,23 +10,19 @@ sealed class RenameDialog:Form {
         if(!pattern && string.IsNullOrWhiteSpace(value))return "Wpisz nazwę sampla.";
         return null;
     }
-    internal RenameDialog(Workspace ws,bool pattern,int index,string current){
+    internal RenameDialog(Workspace ws,bool pattern,int index,string current):base(ws.Theme,ws.Language){
         string T(string key)=>ws.T(key);
         SuspendLayout();
-        AutoScaleDimensions=new(96,96);
-        AutoScaleMode=AutoScaleMode.Dpi;
-        FormBorderStyle=FormBorderStyle.FixedDialog;
-        MaximizeBox=MinimizeBox=ShowInTaskbar=ShowIcon=false;
-        StartPosition=FormStartPosition.CenterParent;
         Text=pattern?$"{T("Nazwa patternu")} {index+1:00}":$"{T("Nazwa sampla")} {index:000}";
-        ClientSize=new(398,118);
-        Input.Bounds=new(14,14,370,24);
+        ClientSize=new(430,136);
+        Input.Bounds=new(16,16,398,28);
+        Input.Font=HeadingFont;
         Input.Text=current;
         Input.AccessibleName=Text;
-        var hint=new Label{Bounds=new(14,44,300,23)};
-        var count=new Label{Bounds=new(314,44,70,23),TextAlign=ContentAlignment.TopRight};
-        var ok=new Button{Text=T("Zastosuj"),Bounds=new(186,74,96,30),DialogResult=DialogResult.OK};
-        var cancel=new Button{Text=T("Anuluj"),Bounds=new(288,74,96,30),DialogResult=DialogResult.Cancel};
+        var hint=new Label{Bounds=new(16,49,326,34)};
+        var count=new Label{Bounds=new(344,49,70,23),ForeColor=Skin.Muted,TextAlign=ContentAlignment.TopRight};
+        var ok=new DeckKey(Skin,true){Text=T("Zastosuj"),Font=Strong,Bounds=new(292,88,122,32),DialogResult=DialogResult.OK};
+        var cancel=new DeckKey(Skin){Text=T("Anuluj"),Bounds=new(16,88,105,32),DialogResult=DialogResult.Cancel};
         Controls.AddRange([Input,hint,count,ok,cancel]);
         AcceptButton=ok;
         CancelButton=cancel;
@@ -34,12 +30,13 @@ sealed class RenameDialog:Form {
             string? error=Error(pattern,Input.Text);
             count.Text=$"{Input.Text.Length} / {Limit(pattern)}";
             hint.Text=T(error??"Tylko znaki ASCII, bez polskich liter.");
-            hint.ForeColor=error==null?SystemColors.ControlText:Color.Firebrick;
+            hint.ForeColor=error==null?Skin.Muted:Skin.Alert;
             ok.Enabled=error==null && Input.Text.TrimEnd()!=current;
         }
         Input.TextChanged+=(_,_)=>ValidateName();
         Shown+=(_,_)=>Input.SelectAll();
         ValidateName();
+        Frame(Text);
         ResumeLayout();
     }
 }

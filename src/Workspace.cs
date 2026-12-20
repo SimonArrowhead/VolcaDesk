@@ -150,11 +150,18 @@ sealed partial class Workspace:IDisposable {
         menu.Show(Main,new Point((int)(button.Left*Main.ScaleUI),(int)((button.Bottom+1)*Main.ScaleUI)));
         if(openView){view.Select();view.ShowDropDown();}
     }
-    internal void SetBank(Library bank,bool local=false){
-        Main.ResetEditHistory();Patterns.ResetSelection();Patterns.SetBank(bank);Samples.SetBank(bank);Wave.SetBank(bank,local);
+    internal void SetBank(Library bank,bool local=false,bool fromFile=false){
+        // Plik nie potwierdza stanu instrumentu. Zachowaj ostatni odczyt i niepotwierdzone wysyłki.
+        if(fromFile){
+            if(Main.Changes.Last.Slots.Count==0)Main.Changes.Reset(Library.Empty(),true);
+            Main.Changes.Compare(bank);
+        }else Main.Changes.Reset(bank,local);
+        Main.ResetEditHistory();Patterns.ResetSelection();Patterns.SetBank(bank);Samples.SetBank(bank);Wave.SetBank(bank);
     }
     internal void RefreshReceiveButtons(){
-        if(Samples.Bank==null){Samples.Invalidate();Wave.Invalidate();}
+        // Po odzyskiwaniu MIDI odśwież także wysyłkę w otwartej Bibliotece.
+        Samples.Invalidate();
+        if(Samples.Bank==null)Wave.Invalidate();
         if(Patterns.Bank==null)Patterns.Invalidate();
         Editor.Invalidate();
     }

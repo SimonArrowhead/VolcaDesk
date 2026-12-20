@@ -2,6 +2,14 @@ using System.ComponentModel;
 
 namespace VolcaDesk;
 
+sealed partial class PromptDialog {
+    internal void KeyTest(Keys key){
+        var msg=new Message();
+        if(!ProcessCmdKey(ref msg,key))ProcessDialogKey(key);
+        if(key is Keys.Enter or Keys.Escape)Library.Check(DialogResult==DialogResult.Cancel,"Nie anulowano klawiszem "+key);
+    }
+}
+
 sealed partial class Workspace {
     internal void DialogFromMenu(string name,Action<DeskDialog> run){
         Exception? failure=null;
@@ -30,6 +38,88 @@ sealed partial class Workspace {
 }
 
 static partial class Tests {
+    static void PromptTests(string? preview){
+        using var io=Example();
+        var wire=new RecordingVolca(io);
+        using var form=new Desk{OpenPort=_=>wire,OpenAudio=()=>new OutputStub(),ProbeUsb=(_,_)=>null};
+        form.Show();Application.DoEvents();
+        var read=form.Transfer();Until(()=>read.IsCompleted);read.GetAwaiter().GetResult();
+        form.SetName(false,5,"Snare A");form.SetName(true,0,"Beat A");form.SetName(true,1,"Beat B");
+        var ws=form.Workspace;
+        void Capture(Form f,string name){
+            if(preview==null)return;
+            using var bmp=new Bitmap(f.Width,f.Height);
+            f.DrawToBitmap(bmp,new Rectangle(Point.Empty,f.Size));
+            bmp.Save(Path.ChangeExtension(preview,name+".png"));
+        }
+        foreach(var theme in Enum.GetValues<Appearance>()){
+            foreach(var language in Enum.GetValues<UiLanguage>()){
+                ws.ApplySettings(language,theme,true,true);
+                form.ShowPrompt=page=>ClickPrompt(form,page,page.Cancel,d=>{
+                    var keys=d.Controls.OfType<Button>().Where(b=>b.Tag!=null).OrderBy(b=>b.Left).ToArray();
+                    Library.Check(keys.Length==4 && keys[0].Tag==page.Cancel && keys[3].Tag==page.Primary &&
+                        d.ActiveControl==keys[0] && d.AcceptButton==keys[0] && d.CancelButton==keys[0],"Położenie i fokus anulowania "+language);
+                    foreach(var b in keys)Library.Check(b.Visible && d.ClientRectangle.Contains(b.Bounds) &&
+                        TextRenderer.MeasureText(b.Text,b.Font).Width<=b.Width && !keys.Any(k=>k!=b && k.Bounds.IntersectsWith(b.Bounds)),
+                        "Układ przycisków "+b.Text);
+                    Library.Check(page.Rows.Count==2 && page.Rows[0].Value=="005" && page.Rows[1].Value=="01–02","Wiersze sampli i patternów");
+                    if(language==UiLanguage.Polish || theme==Appearance.Winamp)Capture(d,"send-"+theme+"-"+language);
+                    if(language==UiLanguage.Polish)d.KeyTest(Keys.Enter);
+                    if(language==UiLanguage.English){keys[3].Focus();d.KeyTest(Keys.Escape);}
+                });
+                var send=form.SendChanges();Until(()=>send.IsCompleted);send.GetAwaiter().GetResult();
+                Library.Check(!form.Sending && wire.Messages.Count==0 && form.CanSend(true) && form.CanSend(false),"Anulowanie wysyłki "+language);
+            }
+        }
+        ws.ApplySettings(UiLanguage.Polish,Appearance.Classic,true,true);
+        var longPage=new PromptPage{Heading="Zajęte sloty",Text=string.Join("\n",Enumerable.Repeat(new string('W',126),75)),Buttons={PromptButton.OK}};
+        ClickPrompt(form,longPage,PromptButton.OK,d=>{
+            var panel=d.Controls.OfType<Panel>().Single();
+            d.KeyTest(Keys.End);
+            Library.Check(panel.VerticalScroll.Visible && panel.AutoScrollPosition.Y<0 && !panel.HorizontalScroll.Visible &&
+                ((Button)d.AcceptButton!).Top>panel.Bottom,"Przewijanie okna z długą listą");
+        });
+        form.ShowPrompt=p=>p.Cancel;
+        var again=form.Transfer();Until(()=>again.IsCompleted);again.GetAwaiter().GetResult();
+        Library.Check(form.CanSend(true) && form.CanSend(false),"Ochrona przed ponownym pobraniem");
+        var release=form.ReleaseMidi();Until(()=>release.IsCompleted);release.GetAwaiter().GetResult();
+        foreach(bool multiple in new[]{false,true}){
+            int errors=0;
+            form.OpenPort=_=>{Desk.CheckUploadDevice(new(null,null,multiple));throw new Exception("Brak blokady wysyłki");};
+            form.ShowPrompt=page=>{
+                if(page.Buttons.Count>1)return page.Primary!;
+                errors++;
+                Library.Check(page.Text==(multiple?"Wykryto kilka urządzeń Volca. Odłącz pozostałe.":"Podłącz Volkę."),
+                    "Nieprawidłowy opis przed próbą zapisu "+page.Text);
+                return ClickPrompt(form,page,PromptButton.OK,d=>Capture(d,multiple?"too-many":"not-connected"));
+            };
+            var send=form.SendChanges();Until(()=>send.IsCompleted);send.GetAwaiter().GetResult();
+            Library.Check(errors==1 && form.CanSend(true) && form.CanSend(false) && wire.Messages.Count==0,
+                "Bez instrumentu nie wysyłaj danych, zachowaj obie zmiany");
+        }
+        form.MarkSaved();form.Close();Until(()=>form.IsDisposed);
+        Console.WriteLine("OK themed prompts, 4 themes, 5 languages, Enter, Esc, cancel, scrolling and unsaved redownload");
+    }
+    static PromptButton ClickPrompt(Desk owner,PromptPage page,PromptButton? button,Action<PromptDialog>? check=null){
+        Exception? failure=null;
+        using var timer=new System.Windows.Forms.Timer{Interval=45};
+        timer.Tick+=(_,_)=>{
+            var dialog=Application.OpenForms.OfType<PromptDialog>().SingleOrDefault();
+            if(dialog==null)return;
+            timer.Stop();
+            try{
+                check?.Invoke(dialog);
+                if(dialog.DialogResult!=DialogResult.None)return;
+                var key=dialog.Controls.OfType<Button>().Single(b=>b.Tag==button);
+                key.PerformClick();
+            }catch(Exception e){failure=e;dialog.Close();}
+        };
+        timer.Start();
+        var result=PromptDialog.Ask(owner,owner.Workspace,page);
+        if(failure!=null)throw failure;
+        Library.Check(!timer.Enabled,"Nie otwarto monitu");
+        return result;
+    }
     static void DialogTests(string? preview){
         string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".json");
         try{
