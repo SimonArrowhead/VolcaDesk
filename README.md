@@ -4,7 +4,7 @@ A Windows sample librarian and pattern editor for the **KORG volca sample 2**. L
 
 **[Download the Windows x64 installer](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.70/VolcaDesk-0.2.70-beta-win-x64-Setup.exe)** · **[Download the portable ZIP](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.70/VolcaDesk-0.2.70-beta-win-x64-Portable.zip)** · [Release notes and checksums](https://github.com/SimonArrowhead/VolcaDesk/releases/tag/v0.2.70) · [Instrukcja po polsku](docs/INSTRUKCJA-PL.md)
 
-> **0.2.70 beta · Back up your music first.** Both downloads are unsigned. I tested reading on a real volca sample 2. **Writing is experimental.** The 0.2.70 write tests use a simulator. You can edit and export WAV files without sending anything.
+> **0.2.70 beta** · Save a separate copy of your library before sending changes to the Volca.
 
 ![VolcaDesk showing the file browser, library, 16-step pattern grid, waveform and track editor](docs/volcadesk.png)
 
@@ -46,7 +46,7 @@ I'm a proud mistake maker. I love my little volca sample 2. I really didn't enjo
 
 Then I got curious about what I could do with an LLM. I wanted to hear a sample, drag it onto a track and hear the beat. Somewhere along the way I also decided the whole thing should look a bit like Winamp. So here we are.
 
-**I vibe coded the whole app with AI.** I described what I wanted, tried builds on my setup, sent screenshots and reported what went wrong. The coding agent wrote the C# code, tests, installer scripts and helped put this page together. One of the last things I found was that I could edit a pattern and the Send button would just sit there greyed out. There's a [test for that now](tests/UploadTests.cs).
+**I vibe coded the whole app with AI.** I describe what I want, try builds on my setup and test sending changes to my own volca sample 2. When something goes wrong, I send screenshots and explain what happened. The coding agent wrote the C# code, automated tests and installer scripts and helped put this page together. For example, I could edit a pattern and the Send button would just sit there greyed out. There's a [test for that now](tests/UploadTests.cs).
 
 I get why you might hesitate to run a random EXE, especially one made this way. You can [read the source](src), [build it yourself](#build-it-yourself) or ask an LLM to walk you through it. If you only wanted a way to check a suspicious kick drum, start with the waveform and keep your original files. I made this for myself, but maybe it will save someone else a bit of frustration too.
 
@@ -58,7 +58,7 @@ I get why you might hesitate to run a random EXE, especially one made this way. 
 | --- | --- | --- |
 | The start of a sample looked different after a full library transfer. Reading slot 157 individually brought back the expected waveform. | Reads each occupied slot separately from its first audio frame. An optional second read can flag the first difference. | The difference in the original comparison was confined to the first 4,096 bytes, about 66 ms. In two early VolcaDesk downloads all 119 recordings matched my reference audio. This is a workaround on one device. It can't repair audio that was already damaged. |
 | A second download could get stuck opening Windows MIDI ports. A stale percentage made it hard to tell whether anything was happening. | Keeps a working MIDI session open, checks the instrument again, and shows progress for the current attempt. The last complete library stays available if the next read fails. | Two consecutive hardware reads over the same session returned matching audio and all 16 patterns. Some USB failures still required reconnecting the cable. |
-| I wanted to know whether the copy on my PC was still the same as the one on the Volca. | Checks a known local copy after download, shows differences and lets you keep both. It checks a replacement file and keeps a previous version. | File conflicts, cancelled saves and readback are covered by offline tests. A star means the item differs from the last confirmed device state, even after a local save. |
+| I wanted to know whether the copy on my PC was still the same as the one on the Volca. | Checks a known local copy after download, shows differences and lets you keep both. It checks a replacement file and keeps a previous version. | Offline tests cover file conflicts, cancelled saves and readback. A star marks a change or an item the app hasn't verified on the Volca. Saving to disk is a separate step. |
 
 ## What I added for making music
 
@@ -75,7 +75,7 @@ I get why you might hesitate to run a random EXE, especially one made this way. 
 
 ## Try it
 
-1. On Windows x64, run the installer or unzip the entire portable package and launch **VolcaDesk.exe**. Keep **VolcaPort.exe** beside it. Both packages include the .NET 10 runtime. MIDI drivers and FFmpeg are separate.
+1. On Windows x64, run the installer or unzip the entire portable package and launch **VolcaDesk.exe**. Keep **VolcaPort.exe** beside it. Both downloads are unsigned and include the .NET 10 runtime. MIDI drivers and FFmpeg are separate.
 2. **Without hardware**, open Explorer with **F7** and drag a sound into the Library. A mono 16-bit PCM WAV at 31,250 Hz works directly. For conversion of other formats, put [FFmpeg and ffprobe](https://ffmpeg.org/download.html) on your PATH. Open Pattern Editor with **F8** and try the example under the MIDI import menu.
 3. **With hardware**, connect one volca sample 2 by USB. Stop the sequencer. Press **Ctrl+D** to read the stored library, then **Ctrl+Shift+S** in the Library to save a separate .vlcspllib copy. Keep your original backups. The download covers the 200 sample slots and 16 stored patterns. Unsaved knob positions and computer-only project notes are outside that copy.
 4. Click a sample to see its waveform. Click a square in the track grid to change a hit. For more controls, click the pattern name or the track's sample name to open the editor. The local mix approximates the hardware. Effects and Motion can sound different, and the preview tempo stays on the PC.
@@ -99,7 +99,8 @@ Library and pattern undo affect your working copy in memory. Saved libraries and
 
 ### Before using USB or Send to Volca
 
-- **USB recovery can briefly disconnect MIDI.** If Windows stalls while opening MIDI before a download or send, the app may reopen MIDI, ask Windows to restart the Volca USB device or restart an external hub when it detects only the Volca there. If it detects other devices on the hub it asks first. Save your work in other apps and avoid a shared hub during a session. Esc cancels recovery, though Windows may finish an operation already in progress.
+- **Check the slot numbers when sending a file from disk.** If you haven't read the Volca in this session, a star can simply mean the app hasn't checked that item yet. Sending a sample can replace a different sound in the same slot. To compare first, save your file, read the Volca with Ctrl+D, then reopen the file with Ctrl+O.
+- **USB recovery can interrupt MIDI.** An opening timeout alone never triggers an automatic USB reset. If the Volca shares a hub, the app may offer to restart it. Other download errors can trigger automatic recovery of the Volca or a hub where it is the only detected device. [See how recovery works](docs/TESTING.md#things-i-would-still-be-careful-with).
 - **Send to Volca changes instrument memory.** Look through both lists before choosing **Send all**. Keep power and USB connected. **Esc** stops the transfer after the current item. If the transfer stops or a write fails, earlier writes stay on the device. Check the confirmed count and any items still marked with a star. On retry, VolcaDesk skips changes it has already verified.
 - There is no one-click full restore here. Cross-check important backups before relying on them. [Testing, limits and USB behaviour](docs/TESTING.md) explains what has and hasn't been tried.
 

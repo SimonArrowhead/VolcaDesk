@@ -1,6 +1,6 @@
 # VolcaDesk 0.2.70 beta | volca sample 2
 
-Edytor sampli i patternów oraz odbiornik biblioteki przez USB dla Windows. Odczytuje 200 slotów i 16 zapisanych patternów. Tworzy i aktualizuje plik .vlcspllib. Eksperymentalna wysyłka pozwala zapisać zmienione sample i patterny w pamięci Volki razem lub osobno.
+VolcaDesk to edytor sampli i patternów dla Windows. Przez USB odczytuje 200 slotów i 16 zapisanych patternów z volca sample 2. Bibliotekę możesz zapisać na komputerze w pliku .vlcspllib. Zmienione sample i patterny wyślesz do Volki razem lub osobno.
 
 **[Pobierz instalator](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.70/VolcaDesk-0.2.70-beta-win-x64-Setup.exe)** · **[Pobierz ZIP](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.70/VolcaDesk-0.2.70-beta-win-x64-Portable.zip)** · [Opis wydania i sumy kontrolne](https://github.com/SimonArrowhead/VolcaDesk/releases/tag/v0.2.70)
 
@@ -129,7 +129,7 @@ Przy wielu trackach edytujesz wspólnie uderzenia, przypisania sampla, przełąc
 3. Kliknij **SLOT** i wybierz numer oraz nazwę sampla. Nowe przypisanie obejmuje zaznaczone tracki. Aby zobaczyć przypisane nagranie, rozwiń menu **▼** w lewym górnym rogu edytora i wybierz **Otwórz sampel 005 w Waveform**. Numer odpowiada wybranemu slotowi. Dla pustego slotu polecenie jest wyłączone. Zmiany samego nagrania słychać we wszystkich partiach korzystających z tego slotu.
 4. Przeciągaj wartości głośności, panoramy i prędkości albo użyj kółka. Shift zwiększa precyzję. W trybie chromatycznym zobaczysz półtony. Mute wycisza, Loop zapętla sampel, Reverse odwraca kierunek odtwarzania. Motion włącza już zapisaną automatykę, która może zastąpić parametry tracku. Reverb zapisuje ustawienie pogłosu Volki. Odsłuch komputerowy pomija pogłos.
 5. **Graj PTN** lub spacja w edytorze uruchamia i zatrzymuje odsłuch. **Ctrl+Z** cofa ostatnią zmianę bieżącego patternu. Każdy pattern ma historię do 64 zmian. Historia uwzględnia zamiany miejsc sampli.
-6. Naciśnij **Ctrl+S**, aby zapisać wszystkie sample i patterny w jednym pliku na komputerze. Gwiazdka oznacza różnicę względem Volki. Aby wysłać zmienione patterny, kliknij **Wyślij do Volki** w Bibliotece. Możesz też kliknąć prawym przyciskiem nazwę patternu i wybrać **Wyślij zmienione patterny do Volki…**.
+6. Naciśnij **Ctrl+S**, aby zapisać wszystkie sample i patterny w jednym pliku na komputerze. Gwiazdka oznacza zmianę lub brak potwierdzenia zgodności z Volką. Aby wysłać zmienione patterny, kliknij **Wyślij do Volki** w Bibliotece. Możesz też kliknąć prawym przyciskiem nazwę patternu i wybrać **Wyślij zmienione patterny do Volki…**.
 
 ## Pliki na dysku i import do Biblioteki
 
@@ -153,7 +153,7 @@ Rozmiar biblioteki jest liczony w MB z danych po konwersji. Możesz wstawić nag
 
 ## Pierwsze pobranie
 
-1. Zostaw pliki programu razem. Wersja zbudowana ze źródeł znajduje się w katalogu `build`. Wymagania to Windows x64, .NET Desktop Runtime 10 x64 oraz systemowy .NET Framework 4.x z obsługą x86.
+1. Zostaw pliki programu razem, w tym `VolcaDesk.exe` i `VolcaPort.exe`. Instalator i przenośny ZIP dla Windows x64 zawierają środowisko .NET 10. Moduł MIDI korzysta z systemowego .NET Framework 4.x z obsługą x86.
 2. Podłącz włączoną volca sample 2 kablem USB z transmisją danych. Pozostałe urządzenia MIDI mogą zostać podłączone.
 3. Uruchom `VolcaDesk.exe` i sprawdź, czy na środku paska ekranika widzisz szare logo **VDESK**. Na dole **VOLCA PODŁĄCZONA** oznacza wykrycie urządzenia przez USB. Kliknij **Pobierz bibliotekę** w pustym oknie **Patterny i tracki** albo **Biblioteka**. Możesz również nacisnąć Enter w jednym z tych okien, wybrać **▼ → Pobierz bibliotekę** lub użyć Ctrl+D. Program sam wybiera parę portów volca sample. Przez OUT pyta o dane, przez IN odbiera odpowiedź.
 4. Poczekaj na 100%. Oba okna pokazują stan wspólnego pobierania. W każdym możesz anulować odbiór lub ponowić próbę po błędzie połączenia. Procent pokazuje liczbę zakończonych slotów i patternów. Duże sample trwają dłużej. Domyślnie program pobiera każdy sampel raz, od pierwszej próbki dźwięku.
@@ -168,15 +168,17 @@ Przy starcie bez instrumentu na dolnym pasku widać **BRAK WYKRYTEJ VOLKI**. Po 
 | Plik na komputerze | Stan względem Volki | Co to znaczy |
 | --- | --- | --- |
 | Niezapisany | Zgodne z Volką | Po pobraniu brak potwierdzonego pliku albo cofnięto zmiany już zapisane na dysku. |
-| Zapisany | Zgodne z Volką | Taka sama wersja jest w pliku i w ostatnim pełnym odczycie instrumentu. |
+| Zapisany | Zgodne z Volką | Plik odpowiada ostatniemu odczytowi instrumentu z uwzględnieniem późniejszych potwierdzonych zapisów. |
 | Niezapisany | * Niewysłane do Volki | W pamięci programu są lokalne zmiany. Zapisz je przez Ctrl+S. |
-| Zapisany | * Niewysłane do Volki | Zmiany są już na dysku. Instrument zachował poprzednią wersję. |
+| Zapisany | * Niewysłane do Volki | Plik jest zapisany. Program nie potwierdził zgodności wszystkich oznaczonych pozycji z Volką. |
+| Zapisany lub niezapisany | Biblioteka lokalna | Program nie ma pełnego odczytu Volki ani potwierdzonych zmian z tej sesji. |
+| Zapisany lub niezapisany | Wysłano zmiany | Program potwierdził wysłane pozycje. Pozostałe sloty i patterny mogą różnić się od pliku. |
 
-Gwiazdka przy slocie lub patternie oznacza różnicę względem ostatniego odczytu albo brak potwierdzenia zapisu. Gdy wysyłasz tylko sample, gwiazdki przy zmienionych patternach pozostają widoczne. Stan pliku na komputerze jest niezależny.
+Gwiazdka przy slocie lub patternie oznacza różnicę względem ostatniego potwierdzonego stanu albo brak potwierdzenia. Po otwarciu pliku bez wcześniejszego pobrania program może jeszcze nie znać zawartości Volki. Jeśli po wysyłce zabrakło odpowiedzi, instrument mógł zapisać daną pozycję. Aby to sprawdzić, zapisz lokalne zmiany w osobnym pliku i pobierz bibliotekę ponownie.
 
 ## Wysyłanie zmian do Volki
 
-**Funkcja eksperymentalna.** Po wysyłce z 0.2.69 przez sterownik Microsoft potwierdzono odczyt sampli z volca sample 2 w 0.2.70. Wysyłkę z 0.2.70 sprawdzono na symulatorze. Zapis zmienia wewnętrzną pamięć instrumentu. Zachowaj osobną kopię pierwotnej biblioteki przed pierwszą próbą.
+**Przed wysyłką zapisz osobną kopię biblioteki.** Zapis zmienia pamięć instrumentu. Jeśli otwierasz plik z dysku bez wcześniejszego pobrania biblioteki, sprawdź numery slotów. Wysłany sampel może zastąpić inne nagranie w tym samym slocie.
 
 Okno potwierdzenia korzysta z wybranej skórki. **Anuluj** jest po lewej i ma początkowy fokus. Dopóki go nie zmienisz, Enter anuluje wysyłkę. Esc i krzyżyk zamykają pytanie bez wysłania danych. Przy braku instrumentu pojawi się „Podłącz Volkę”. Jeśli program wykryje kilka urządzeń Volca, odłącz pozostałe przed ponowną próbą.
 
@@ -291,7 +293,7 @@ W **▼ → Kolorystyka** porównasz skórki **Klasyczna**, **A · Jasna Volca**
 
 Wybierz jeden z 16 zapisanych patternów kliknięciem, strzałkami lub kółkiem myszy. Po prawej zobaczysz 10 tracków, numery slotów i siatkę 16 kroków. Klikaj pola lewym przyciskiem, żeby zmieniać uderzenia. Prawym pomijasz lub przywracasz krok dla całego patternu. Znak × w nagłówku wskazuje pominięty krok. Kliknięcie nazwy sampla lub numeru slotu otwiera Pattern Editor i wskazuje przypisane nagranie w Bibliotece. Dopiero wysyłka zmienia dane w instrumencie.
 
-Biblioteka pokazuje 200 slotów od 000 do 199. Kliknij wiersz, aby zobaczyć pełną nazwę w stopce. Listy Biblioteki i Konsoli przewiniesz kółkiem, suwakiem lub klawiszami Home, End, PgUp i PgDn.
+Biblioteka pokazuje 200 slotów od 000 do 199. Kliknij zajęty wiersz, żeby wybrać sampel. Listy Biblioteki i Konsoli przewiniesz kółkiem, suwakiem lub klawiszami Home, End, PgUp i PgDn.
 
 ## Kolejne pobranie i zwalnianie MIDI
 
@@ -299,7 +301,7 @@ Po udanym pobraniu program pozostawia porty MIDI otwarte. Możesz ponownie wybra
 
 Aby oddać porty innemu programowi, np. REAPER-owi, zapisz potrzebną kopię i zamknij VolcaDesk. Zamknięcie samej Konsoli, Biblioteki lub okna patternów zachowuje połączenie. Program zwalnia porty również po wykryciu odłączenia USB, przerwaniu lub błędzie transferu. W czasie zwalniania widać **ZWALNIANIE MIDI**.
 
-To eksperymentalne obejście blokady w Windows. Po zwolnieniu portów lub restarcie programu następne otwarcie nadal może wymagać przepięcia USB.
+Jeśli po ponownym otwarciu MIDI Windows nadal nie widzi instrumentu, może być potrzebne przepięcie kabla USB.
 
 Jeśli nie ma biblioteki ani nagrania z dysku, Enter na ekraniku uruchamia odbiór. Gdy biblioteka jest w pamięci, do ponownego pobrania służy Ctrl+D. Wybierz **▼ → Anuluj pobieranie** lub naciśnij Esc, aby przerwać odbiór. Przy szybkim ponowieniu możesz zobaczyć **ZWALNIANIE MIDI**. Pobieranie ruszy po zamknięciu poprzedniej sesji. Esc przerywa także oczekiwanie. W razie niepowodzenia kolejnego pobrania poprzednia kompletna biblioteka pozostaje w pamięci.
 
@@ -307,7 +309,7 @@ Przed otwarciem portu program sprawdza, czy Windows rozpoznaje Volkę na USB. Po
 
 ## Gdy połączenie znika
 
-Jeżeli wysyłka zatrzyma się przed zapisem, sprawdź stopkę ekranika. **USB OK • BŁĄD MIDI** oznacza, że Windows wykrył urządzenie USB, ale MIDI nie jest gotowe. Przy przekroczeniu czasu otwierania portów na współdzielonym hubie pojawi się pytanie o jego restart z listą urządzeń i wykrytych aplikacji. Jeśli nie chcesz rozłączać innych urządzeń, wybierz **Spróbuj ponownie**. Gdy poprzedni moduł MIDI nadal się zamyka, poczekaj na zwolnienie portu.
+Jeżeli wysyłka zatrzyma się przed zapisem, sprawdź stopkę ekranika. **USB OK • BŁĄD MIDI** oznacza, że Windows wykrył urządzenie USB, ale MIDI nie jest gotowe. Samo przekroczenie czasu otwierania portów nie uruchamia automatycznego restartu USB. Gdy program rozpozna wspólny hub, może zapytać o jego restart i pokazać wykryte urządzenia oraz aplikacje. **Spróbuj ponownie** pozostawia USB podłączone. Gdy poprzedni moduł MIDI nadal się zamyka, poczekaj na zwolnienie portu.
 
 Po naprawie ponownie potwierdź zakres wysyłki. Lokalna biblioteka pozostaje otwarta. Jeśli program rozpoczął zapis, pokaże stan potwierdzonych pozycji i zatrzyma wysyłkę przy błędzie. Nie ponowi takiego zapisu samodzielnie.
 
@@ -355,7 +357,9 @@ Wartość `false` lub brak pliku przywraca jeden odczyt. W obu trybach program s
 
 ## Zakres kopii
 
-Program odczytuje pamięć urządzenia. Komentarze, autorzy i inne informacje dostępne wyłącznie w projekcie na komputerze mogą być nieobecne. Zachowaj pierwotną bibliotekę. Aplikacja nie pobiera niezapisanych zmian bufora edycji ani fizycznych pozycji pokręteł. Przed ewentualnym użyciem pliku do przywracania sprzętu sprawdź go oddzielnie. Wersja testowa nie wykonuje przywracania.
+Pobieranie obejmuje zapisane sample i patterny. Plik może nie zawierać komentarzy, danych autora ani innych informacji z projektu na komputerze. Aplikacja nie pobiera niezapisanych zmian bufora edycji ani fizycznych pozycji pokręteł. Zachowaj pierwotny plik.
+
+Żeby przenieść brzmienia z kopii na Volkę, otwórz plik i sprawdź listę zmian przed wysyłką. **Wyślij wszystko** zapisuje tylko wymienione pozycje. Pozostałe sloty i patterny zostają na instrumencie bez zmian.
 
 ## Projekt
 

@@ -2,6 +2,8 @@
 
 ## On a physical volca sample 2
 
+I test sending changes from VolcaDesk to my own volca sample 2. The [automated transfer tests](../tests/UploadTests.cs) use a simulated device so they can interrupt a write or reject a sample without risking the music on my Volca.
+
 During early development I compared the start of sample 157 after reading it on its own and after receiving a complete library in KORG Librarian. In the comparison that prompted this project, the audio difference was in the first 4,096 bytes. At 31,250 samples per second with two bytes per mono sample, that's 65.536 ms. The remainder matched. I don't know where in the original transfer or export path the difference was introduced.
 
 VolcaDesk reads one slot at a time without trimming the attack. In two early downloads from one instrument, all 119 occupied slots (7,628,674 bytes of audio) matched the comparison library. Two consecutive reads on a shared MIDI session also returned identical sample data, names, levels, speeds and 16 patterns. More testing on other instruments would help.
@@ -23,20 +25,20 @@ After a transfer from 0.2.69, the 0.2.70 reader checked all 200 slots and read 1
 - [Library and pattern undo](../tests/LibraryUndoTests.cs) covers group deletion, restoring a trimmed sound and its edit history, renaming, moving across slot 199, pattern edits between moves, shortcuts in all seven windows and clearing history on download.
 - [Multi-selection](../tests/MultiSelectionTests.cs) covers batch placement, overwriting and skipping occupied slots, folder order, moving groups, independent undo, a simulated Recycle Bin, cancellation and WAV exports. A separate Windows test moved two of three generated WAVs to the actual Recycle Bin and restored both with Ctrl+Z. All three files matched their original bytes.
 - [Pattern and track groups](../tests/PatternSelectionTests.cs) covers range selection, moving tracks with automation, editing hits and levels, clearing rows and restoring a group with one undo.
-- [Writing to the instrument](../tests/UploadTests.cs) uses a simulated Volca. Tests cover separate and combined transfers, memory limits, the themed confirmation dialog and slots marked for clearing. With **Send all**, a conflict in a pattern stopped the transfer before the first sample write. A sample readback mismatch prevented the pattern writes. When the simulated device rejected the last of three changes, retrying sent only that last pattern. Esc let the current sample finish and left the patterns pending.
+- [Automated send tests](../tests/UploadTests.cs) cover separate and combined transfers, memory limits, the themed confirmation dialog and slots marked for clearing. With **Send all**, a conflict in a pattern stopped the transfer before the first sample write. A sample readback mismatch prevented the pattern writes. When the simulated device rejected the last of three changes, retrying sent only that last pattern. Esc let the current sample finish and left the patterns pending.
 - [USB recovery](../tests/RecoveryTests.cs) uses simulated devices and failures. It checks port changes, a stalled MIDI start, retrying without a reset, and confirmation before restarting a shared hub. The tests do not restart real USB hardware.
 - Earlier builds also ran file round trips on copies of seven local reference libraries. Their source files and test copies had unchanged SHA-256 checksums after the run. The recordings are private and are unnecessary for the default tests.
 - A separate installer test exercised all five languages, automatic selection, reinstallation and removal. It checked the driver warning with simulated KORG driver and tools entries and a Microsoft-only configuration. See [build instructions](BUILD.md).
 
 ## Things I would still be careful with
 
-**Sending to the device is experimental.** There is no confirmed physical write test for this release. Keep an independent backup and avoid trying it first on a Volca holding your only copy of a project. No claim is made that every computer-only field survives a round trip through another librarian.
+**Keep a separate backup.** Send changes the listed slots and patterns in device memory. If the Volca stops responding after a write, that item can still have a star even if the device saved it. Save your local edits separately before downloading again to check what the Volca contains.
 
 **MIDI can still get stuck.** Windows can detect USB while its MIDI ports are unresponsive. If the MIDI helper fails to start in time, the app requests its termination and waits for Windows to release it before opening another session. Some failures still needed a cable reconnect. VolcaDesk keeps an open session after a successful download. Close the app to release the port before using another program. Press F5 for the console.
 
 **Explorer Delete affects real files.** Use Ctrl+Z in the same folder during the same session while the files are still in the Windows Recycle Bin. If a new file occupies the original name, move or rename it before retrying. Unsaved edits in Waveform are outside the restored file.
 
-**USB recovery can affect other apps.** A stall opening MIDI before a download or send can trigger recovery. VolcaDesk can request a restart of the MIDI connection, the Volca USB device or an external hub when the Volca appears to be its only device. A shared hub needs confirmation. A device list can be incomplete. Windows may show an elevation prompt. Other apps stay open but may need their MIDI input or output selected again.
+**USB recovery can affect other apps.** If Windows stalls while opening MIDI, VolcaDesk may offer to restart a shared hub. You can choose **Try again** to leave USB alone. For other download failures the app can reopen MIDI, restart the Volca USB device or restart an external hub automatically if it detects only the Volca there. A shared hub needs confirmation. Windows can miss devices or ask for administrator approval. Other apps stay open but may need their MIDI input or output selected again.
 
 **Playback is a preview.** The desktop mix and timing can differ from the hardware. Reverb, filtering, envelopes and Motion are not fully reproduced. Pattern WAV export is one cycle of the local mix.
 
