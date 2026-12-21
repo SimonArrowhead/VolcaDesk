@@ -8,9 +8,9 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>VolcaDesk Web · volca sample 2</title>
   <link rel="icon" href="./VD.ico">
-  <link rel="stylesheet" href="./style.css?desk=2">
+  <link rel="stylesheet" href="./style.css?desk=3">
   <script defer src="./vendor/spark-md5.min.js"></script>
-  <script type="module" src="./app.js?desk=2"></script>
+  <script type="module" src="./app.js?desk=3"></script>
 </head>
 <body>
   <main id="desktop">
@@ -46,7 +46,7 @@
         <div id="sampleList" role="listbox" aria-label="Samples" class="screen"></div>
         <div class="bottom">
           <label class="emptySlots"><input id="empty" type="checkbox"><span data-pl="Puste">Empty</span></label>
-          <span id="count"></span>
+          <span id="count"></span><span id="selectedCount"></span>
           <button id="import"><i data-icon="plus"></i><span data-pl="Dodaj">Import</span></button>
           <button id="midi" class="primary"><i data-icon="plug"></i><span data-pl="Połącz MIDI">Connect MIDI</span></button>
         </div>
@@ -120,7 +120,7 @@
     <span class="version">VolcaDesk Web　β</span>
     <a href="https://github.com/SimonArrowhead/VolcaDesk" rel="noopener noreferrer" target="_blank">GitHub <i data-icon="external"></i></a>
     <button id="language" title="English / Polski"><span>EN</span></button>
-    <button id="help" title="Help / Pomoc">?</button>
+    <button id="help" title="F1">? <span data-pl="Pomoc">Help</span></button>
   </nav>
   <div id="windowMenu" hidden></div>
   <input type="file" id="libraryFile" hidden accept=".vlcspllib">

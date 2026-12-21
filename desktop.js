@@ -1,4 +1,4 @@
-import {$,el,t,hint,button} from './ui.js?desk=2'
+import {$,el,t,hint,button} from './ui.js?desk=3'
 
 const barHeight=30, tolerance=11
 const minima={deck:[338,186],library:[300,170],explorer:[245,180],sequence:[380,305],waveform:[300,156],editor:[360,213]}
@@ -222,7 +222,37 @@ function menuItem(text,action){
   const b=button(text,()=>{hideMenu();action()})
   menu.append(b);return b
 }
-export function desktop(){
+function appearance(redraw){
+  const label=el('label','themeChoice',t('Colors','Kolorystyka'))
+  const select=el('select')
+  select.id='theme'
+  const names={classic:t('Classic','Klasyczna'),volca:t('Light Volca','Jasna Volca'),studio:'Studio',winamp:'Winamp'}
+  for(const [id,title] of Object.entries(names))select.add(new Option(title,id))
+  const key='VolcaDesk.web.theme'
+  function apply(){
+    document.documentElement.dataset.theme=select.value
+    redraw()
+  }
+  try{
+    const saved=localStorage.getItem(key)
+    if(Object.hasOwn(names,saved))select.value=saved
+  }catch{}
+  select.onchange=()=>{
+    apply()
+    try{localStorage.setItem(key,select.value)}catch{}
+  }
+  apply()
+  label.append(select);menu.append(label)
+}
+export function desktop(guide,redraw){
+  let active='deck'
+  const shortcuts={F2:'library',F4:'sequence',F6:'waveform',F7:'explorer',F8:'editor'}
+  function reveal(id){
+    const p=panes.find(n=>n.id===id)
+    change(p,'show')
+    const list=p.node.querySelector('[role=listbox]')
+    ;(list||p.node).focus({preventScroll:true})
+  }
   const dropdown=el('button','dropdown')
   dropdown.onclick=()=>showMenu(dropdown)
   hint(dropdown,labels.view)
@@ -232,7 +262,9 @@ export function desktop(){
     const header=el('div','titlebar')
     const name=el('h2','',p.label)
     if(p.id==='deck'){
-      header.append(dropdown)
+      const help=button('?',()=>guide('deck'),'guideButton')
+      hint(help,t('Help','Pomoc')+' (F1)')
+      header.append(dropdown,help)
       const logo=el('img')
       logo.src='./mark.svg?desk=2';logo.alt='VDESK';logo.draggable=false
       name.replaceChildren(logo)
@@ -245,27 +277,41 @@ export function desktop(){
     hint(close,labels.close)
     header.append(el('div','ribs'),name,el('div','ribs'),p.roll,close)
     p.node.prepend(header);p.node.setAttribute('aria-label',p.label)
-    p.node.addEventListener('pointerdown',()=>focus(p),true)
-    p.node.addEventListener('focusin',()=>focus(p))
+    p.node.tabIndex=-1
+    p.node.addEventListener('pointerdown',()=>{active=p.id;focus(p)},true)
+    p.node.addEventListener('focusin',()=>{active=p.id;focus(p)})
+    header.addEventListener('click',e=>{
+      if(!e.target.closest('button')&&!p.box.rolled)
+        p.node.querySelector('[role=listbox]')?.focus({preventScroll:true})
+    })
     for(const edge of ['l','r','t','b','tl','tr','bl','br']){
       const handle=el('div','edge '+edge)
       handle.onpointerdown=e=>begin(e,p,edge)
       p.node.append(handle)
     }
-    p.task=button(p.label,()=>change(p,'show'))
+    p.task=button(p.label,()=>reveal(p.id))
     $('tasks').append(p.task)
-    p.check=menuItem(p.label,()=>change(p,p.box.hidden||p.box.rolled?'show':'close'))
+    p.check=menuItem(p.label,()=>p.box.hidden||p.box.rolled?reveal(p.id):change(p,'close'))
+    const key=Object.keys(shortcuts).find(k=>shortcuts[k]===p.id)
+    if(key)p.check.append(el('span','shortcut',key))
     p.check.dataset.pane=p.id
     p.check.setAttribute('role','menuitemcheckbox')
   }
   menu.append(el('hr'))
   menuItem(labels.reset,()=>layout(true)).id='resetLayout'
+  appearance(redraw)
   menu.append(el('hr'))
   for(const [id,caption] of [['switchBank',t('Library…','Biblioteka…')],['midi',t('MIDI connection…','Połączenie MIDI…')],['help',t('Help','Pomoc')]]){
     menuItem(caption,()=>$(id).click())
   }
   window.addEventListener('pointerdown',e=>{if(!menu.contains(e.target)&&!anchor?.contains(e.target))hideMenu()},true)
   window.addEventListener('keydown',e=>{
+    if(!$('dialog').open&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey&&(e.key==='F1'||shortcuts[e.key])){
+      e.preventDefault();e.stopImmediatePropagation();hideMenu()
+      if(e.key==='F1')guide(active)
+      else reveal(shortcuts[e.key])
+      return
+    }
     if(e.key==='Escape'&&(drag||anchor)){e.preventDefault();e.stopImmediatePropagation();end(true);hideMenu()}
   },true)
   window.addEventListener('pointermove',move)

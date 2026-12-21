@@ -1,9 +1,12 @@
 import {rate, limit, pad, part, bits, setBit, patternName, rename, emptyBank, size, duration, ratio, pcm16, sample, openBank, saveBank, wav} from './bank.js'
-import {kit, Player} from './sound.js?desk=2'
+import {kit, Player} from './sound.js?desk=3'
 import {Volca} from './midi.js'
-import {$,el,t,pl,icon,button,hint,notify,modal,close,cancelButton,primary,ask,field,toggle,slider,draw} from './ui.js?desk=2'
-import {desktop} from './desktop.js'
-import {explorer} from './explorer.js'
+import {$,el,t,pl,icon,button,hint,notify,modal,close,cancelButton,primary,ask,field,toggle,slider,draw} from './ui.js?desk=3'
+import {desktop} from './desktop.js?desk=3'
+import {explorer} from './explorer.js?desk=3'
+
+import {guide} from './guide.js'
+import {MultiSelect,shiftOrder} from './selection.js'
 
 const demoName=t('Demo library','Biblioteka demo')
 const state={bank:kit(),pattern:0,slot:0,bpm:120,loop:false,name:demoName,source:'demo',track:0,patternMode:false}
@@ -66,6 +69,7 @@ function reload(bank,name,source) {
   state.bank=bank;state.name=name;state.source=source
   state.pattern=0;state.track=0;state.patternMode=false
   state.slot=Math.max(0,bank.slots.findIndex(Boolean))
+  marks.reset([state.slot])
   $('empty').checked=!size(bank)
   $('find').value=''
   current=++revision
@@ -81,7 +85,7 @@ function beforeReplacing(fn) {
 function selectSlot(index,play=false,scroll=false) {
   if(play)setMode(false)
   player.endPreview()
-  state.slot=index
+  state.slot=index;marks.reset([index])
   if(scroll) $('find').value=''
   renderList(scroll); renderSound()
   if(play && sound())player.preview(sound(),0,state.loop)
@@ -178,36 +182,111 @@ function renderEditor(){
 }
 function toggleBit(at,i){changePattern(p=>setBit(p,at,i,!(bits(p,at)&(1<<i))))}
 
+const list=$('sampleList')
+const marks=new MultiSelect(list,{
+  selectable:i=>!!state.bank.slots[i],
+  single:(id,click)=>selectSlot(id,click),
+  play:id=>{
+    if(!state.bank.slots[id])return
+    state.slot=id;setMode(false);renderSound()
+    player.preview(sound(),0,state.loop)
+  },
+  move:direction=>{
+    const ids=filledSelection()
+    const order=shiftOrder(200,ids,direction)
+    if(order)reorder(order,ids)
+  },
+  remove:deleteSelection,
+  undo,
+  changed:ids=>{
+    const n=ids.filter(i=>state.bank.slots[i]).length
+    $('selectedCount').textContent=n>1?'✓ '+n:''
+    $('selectedCount').title=t('Selected samples','Zaznaczone sample')
+    $('count').hidden=n>1
+  }
+})
+marks.reset([state.slot])
+const filledSelection=()=>marks.selection.filter(i=>state.bank.slots[i])
+function restoreSelection(){
+  const selection=marks.snapshot(),slot=state.slot
+  return ()=>{state.slot=slot;marks.reset(...selection)}
+}
+function deleteSelection(){
+  const ids=filledSelection()
+  if(!ids.length)return
+  ask(t('Remove samples','Usuń sample')+' ('+ids.length+')?',
+    t('This clears the selected slots. Tracks using them will fall silent. Ctrl+Z restores the group.','Zaznaczone sloty zostaną wyczyszczone. Korzystające z nich tracki zamilkną. Ctrl+Z przywróci całą grupę.'),
+    t('Remove','Usuń'),()=>{
+      player.stop()
+      const restore=restoreSelection(),old=ids.map(i=>state.bank.slots[i])
+      remember(()=>{ids.forEach((i,j)=>state.bank.slots[i]=old[j]);restore()},old.reduce((n,s)=>n+s.pcm.byteLength,0))
+      ids.forEach(i=>state.bank.slots[i]=null)
+      const next=state.bank.slots.findIndex((s,i)=>s&&i>=ids[0])
+      state.slot=next<0?Math.max(0,state.bank.slots.findLastIndex(Boolean)):next
+      marks.reset([state.slot]);renderAll(true)
+      list.focus({preventScroll:true})
+    })
+}
+// A sample and its track assignments move together, including on undo.
+function reorder(order,ids){
+  const bank=state.bank,old=bank.slots,restore=restoreSelection(),positions=[]
+  order.forEach((from,to)=>positions[from]=to)
+  if(order.every((from,to)=>from===to))return
+  const remap=map=>{
+    for(const pattern of bank.patterns)for(let track=0;track<10;track++){
+      const index=part(track)
+      pattern[index]=map[pattern[index]]
+    }
+  }
+  player.stop()
+  bank.slots=order.map(i=>old[i])
+  remap(positions)
+  const moved=ids.map(i=>positions[i])
+  state.slot=positions[ids.includes(marks.current)?marks.current:ids[0]]
+  marks.reset(moved,state.slot)
+  remember(()=>{bank.slots=old;remap(order);restore()})
+  renderAll(true);list.focus({preventScroll:true})
+}
+list.addEventListener('drop',e=>{
+  const data=e.dataTransfer.getData('application/x-volcadesk-index')
+  const target=e.target.closest('.row')
+  if(!target||data===''||!marks.marked.has(+data)||+target.dataset.slot===+data)return
+  const ids=filledSelection(),order=Array.from({length:200},(_,i)=>i)
+  ids.forEach((id,j)=>{
+    const from=order.indexOf(id),to=(+target.dataset.slot+j)%200
+    ;[order[to],order[from]]=[order[from],order[to]]
+  })
+  reorder(order,ids)
+})
+
 function renderList(scroll=false) {
   const q=$('find').value.toLowerCase().trim(), rows=[]
-  let selected
+  const ids=[]
   state.bank.slots.forEach((s,i)=>{
     const label=caption(s)
     if(!s&&!$('empty').checked) return
     if(q&&!(pad(i)+' '+label.toLowerCase()).includes(q)) return
-    const row=button('',()=>selectSlot(i,true),'row')
+    const row=el('button','row')
     row.dataset.slot=i
-    row.setAttribute('role','option')
-    row.setAttribute('aria-selected',state.slot===i)
+    ids.push(i)
     row.title=pad(i)+'  '+label
     row.append(el('span','rowNumber',pad(i)),el('span','ellipsis',label),
       el('span','seconds',s?duration(s).toFixed(3)+' s':''),
       el('span','size',s?(s.pcm.byteLength/1e6).toFixed(3)+' MB':''))
     if(!s) row.classList.add('empty')
-    if(state.slot===i) {selected=row;row.classList.add('selected')}
     row.draggable=!!s
-    row.ondragstart=e=>e.dataTransfer.setData('application/x-volcadesk-index',String(i))
+    row.ondragstart=e=>{
+      if(!marks.marked.has(i)){marks.reset([i]);marks.paint()}
+      e.dataTransfer.setData('application/x-volcadesk-index',String(i))
+    }
     row.oncontextmenu=e=>{e.preventDefault();selectSlot(i);editSample()}
     rows.push(row)
   })
-  const list=$('sampleList'), y=list.scrollTop, focus=list.contains(document.activeElement)
+  const y=list.scrollTop
   list.replaceChildren(...(rows.length?rows:[el('p','noResults',t('No matching samples','Brak pasujących sampli'))]))
   list.scrollTop=y
-  if(focus) selected?.focus({preventScroll:true})
-  if(scroll && selected) {
-    if(selected.offsetTop<list.scrollTop) list.scrollTop=selected.offsetTop
-    else if(selected.offsetTop+selected.offsetHeight>list.scrollTop+list.clientHeight) list.scrollTop=selected.offsetTop+selected.offsetHeight-list.clientHeight
-  }
+  marks.bind(ids)
+  if(scroll)marks.paint(true)
 }
 function renderSound() {
   const s=sound()
@@ -428,8 +507,8 @@ function editSample() {
     draw(graph,cropped())
   })
   const replace=slot=>{
-    player.endPreview();state.bank.slots[i]=slot;state.slot=i
-    remember(()=>{state.bank.slots[i]=s;state.slot=i},s.pcm.byteLength)
+    player.endPreview();state.bank.slots[i]=slot;state.slot=i;marks.reset([i])
+    remember(()=>{state.bank.slots[i]=s;state.slot=i;marks.reset([i])},s.pcm.byteLength)
     if(!slot)$('empty').checked=true
     close();renderAll(true)
   }
@@ -458,7 +537,7 @@ async function loadFile(file){
   try{
     const b=await openBank(file)
     reload(b,file.name.replace(/\.vlcspllib$/i,''),'disk')
-    close()
+    close();list.focus({preventScroll:true})
   }catch(e){problem(e,t('Invalid or unsupported library.','Nieprawidłowa lub nieobsługiwana biblioteka.'))}
 }
 async function decodeFile(f,check=()=>{}){
@@ -497,13 +576,15 @@ async function importFiles(files,start=state.slot) {
       imported.push(data)
     }
     imported.forEach((s,j)=>state.bank.slots[empty[j]]=s)
-    const previous=state.slot
+    const restore=restoreSelection()
     remember(()=>{
       imported.forEach((_,j)=>state.bank.slots[empty[j]]=null)
-      state.slot=previous
+      restore()
     })
     state.patternMode=false;state.slot=empty[0];$('find').value=''
+    marks.reset(empty.slice(0,imported.length))
     close();renderAll(true)
+    list.focus({preventScroll:true})
     if(total>limit)notify($('memory').title)
   } catch(e) {if(!cancelled)problem(e,t('Could not decode or fit audio. No files imported.','Nie udało się dodać nagrań. Biblioteka pozostała bez zmian.'))}
 }
@@ -573,7 +654,7 @@ async function readMidi(verify) {
     const bank=await device.download(ctrl.signal,progress,verify)
     const name='Volca-'+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')
     reload(bank,name,'usb')
-    close()
+    close();list.focus({preventScroll:true})
     notify(t('Read complete. Save a copy to keep it.','Pobrano. Zapisz kopię, żeby zachować bibliotekę.'))
   } catch(e) {
     releaseMidi()
@@ -581,17 +662,7 @@ async function readMidi(verify) {
     else problem(e,current+'  ·  '+t('The open library is unchanged.','Bieżąca biblioteka pozostała bez zmian.'))
   } finally {transfer=null}
 }
-function help() {
-  const full=el('a',null,t('Download VolcaDesk for Windows ↗','Pobierz VolcaDesk na Windows ↗'))
-  full.href='https://github.com/SimonArrowhead/VolcaDesk/releases';full.target='_blank';full.rel='noopener noreferrer'
-  modal('VolcaDesk Web · Beta',[
-    t('Drag a title to move a window. Shift moves attached windows, Alt lets you detach an edge. Double-click the title to roll up. View restores windows and resets the layout. Use Explorer to audition files in a folder you choose. Drag them to the library to import into free slots.','Przeciągnij tytuł, żeby przenieść okno. Shift przesuwa grupę, Alt odłącza krawędź. Dwuklik w tytuł zwija okno. Menu Widok przywraca okna i układ. W Eksploratorze wybierz folder i kliknij plik, aby go odsłuchać. Przeciągnij nagranie do Biblioteki, żeby dodać je do wolnego slotu.'),
-    t('Press Space to start or stop the pattern. Click a sample to hear it. Drag a sound onto a track, or click a track name to assign it. Drag over pads to paint. Right-click a pad or tap its step number to skip the entire step. Ctrl+Z undoes an edit.','Spacja włącza lub zatrzymuje pattern. Kliknij sampel, żeby go usłyszeć. Przeciągnij go na track lub kliknij nazwę tracku. Przeciągnij po polach, żeby dodać uderzenia. Prawy klik lub stuknięcie numeru kroku pomija cały krok. Ctrl+Z cofa zmianę.'),
-    t('Use Open for .vlcspllib files. Import adds audio to empty slots. WAV exports the trimmed source at 31,250 Hz. Save library keeps the level and speed settings. The mix and tempo are previews.','Otwórz plik .vlcspllib lub dodaj audio do wolnych slotów. WAV eksportuje przycięte nagranie przy 31 250 Hz. Zapis biblioteki zachowuje poziom i prędkość. Miks i tempo służą do odsłuchu.'),
-    t('Connect MIDI uses Web MIDI with SysEx in Chrome or Edge. USB transfers are read-only here. To send changes to the Volca, save a copy and open it in the Windows app. All audio stays in this tab until you save it.','Połączenie wymaga Web MIDI z SysEx w Chrome lub Edge. USB służy tu do odczytu. Aby wysłać zmiany do Volki, zapisz kopię i otwórz ją w aplikacji Windows. Przed zamknięciem karty zapisz zmiany.'),
-    full
-  ],[primary('OK',close)])
-}
+function help(){guide('deck')}
 function tempo(n) {
   state.bpm=Math.max(40,Math.min(240,Math.round(n)))
   $('bpm').value=state.bpm
@@ -643,7 +714,7 @@ $('language').querySelector('span').textContent=t('EN','PL')
 $('find').placeholder=t('Sample','Sampel')
 $('find').title=t('Search samples','Szukaj sampli')
 $('find').oninput=()=>renderList()
-$('empty').onchange=()=>renderList()
+$('empty').onchange=()=>{renderList();list.focus({preventScroll:true})}
 $('scope').onclick=e=>{
   const r=$('scope').getBoundingClientRect()
   setMode(false)
@@ -673,7 +744,7 @@ window.addEventListener('keydown',e=>{
 })
 window.addEventListener('beforeunload',e=>{if(dirty()||transfer){e.preventDefault();e.returnValue=true}})
 window.addEventListener('pagehide',()=>{player.stop();releaseMidi()})
-desktop()
+desktop(guide,()=>draw($('wave'),sound()?.pcm))
 explorer(state.bank,player,incoming,decodeFile)
 new ResizeObserver(()=>draw($('wave'),sound()?.pcm)).observe($('scope'))
 tempo(state.bpm)

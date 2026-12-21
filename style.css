@@ -176,7 +176,12 @@ hr{border:0;border-top:1px solid #aaa;border-bottom:1px solid #fff;margin:3px 4p
 .libHead svg{width:12px}
 #find{width:100%;border:0;background:none;font:12px var(--mono);padding:3px}
 #find::placeholder{font:700 11px Space,Arial,sans-serif;text-transform:uppercase;color:#343537}
-#sampleList{position:relative;scrollbar-gutter:stable}
+#sampleList,#files{position:relative;scrollbar-gutter:stable}
+[role=listbox]:focus{outline:none}
+[role=listbox]:focus-visible{outline:1px solid #e2a247;outline-offset:-2px}
+[role=listbox]:focus .lead{box-shadow:inset 0 0 0 1px #ffcc78}
+#count:empty,#selectedCount:empty{display:none}
+#selectedCount{margin-right:auto;white-space:nowrap}
 .row,.patternName,button.fileRow,#folders button,.trackName,.mute{
   width:100%;border:0;box-shadow:none;background:transparent;color:#e4e4e5;justify-content:start;padding:0 6px;
   height:24px;font:13px var(--mono);text-align:left
@@ -341,3 +346,90 @@ dialog::backdrop{background:#12141475}
   .titlebar button{width:23px;height:20px}
   .br{width:17px;height:17px}
 }
+
+/* Help and appearance */
+#deck .dropdown{margin-right:0}
+#deck .guideButton{font:bold 14px Tahoma,sans-serif}
+#windowMenu .shortcut{margin-left:auto;font:11px var(--mono)}
+.themeChoice{display:flex;justify-content:space-between;gap:8px;padding:4px 10px 4px 16px;font:600 12px Space,sans-serif}
+.themeChoice select{flex:1;background:var(--lcd);color:var(--text);border:1px solid var(--steel);padding:4px}
+#dialog:has(.guidePage){width:min(562px,96vw)}
+#modalBody:has(.guidePage){padding:12px;gap:10px}
+.guideBar{display:flex;gap:5px}
+#modalBody .guideBar select{max-width:100%;flex:1;border:1px solid var(--signal);background:var(--line);color:var(--text);padding:4px;font-weight:bold}
+.guidePage{display:grid;gap:5px}
+.guidePage>div{background:var(--line);padding:12px;display:grid;gap:10px;grid-template-columns:112px 1fr;min-height:80px}
+.guidePage strong{color:var(--signal);font:700 13px/1.5 var(--mono)}
+#modalActions a{margin-right:auto;font-size:12px}
+#tasks button{color:#252527}
+@media(max-width:500px){
+  .guidePage>div{grid-template-columns:1fr;gap:4px;min-height:auto;padding:9px}
+  .guidePage{font-size:12px}
+  #modalActions a{font-size:11px}
+}
+@media(max-width:400px){#help span{display:none}}
+
+/* Correspond to the native frame, table and track palettes in Skin.cs. */
+:root{--signal:#ff514b;--text:#e6e5e3;--number:var(--signal);--hover:#434345;--selection:#b7222a;--highlight:#fff;--wave:#ececed;--grid:#ffffff22}
+:root[data-theme=volca]{
+  --paper:linear-gradient(#faf9f8,#e5e2e0);--lcd:#edecea;--text:#232122;--line:#dedcda;--dim:#565354;
+  --number:#393638;--hover:#fdfcfb;--selection:#fff9f6;--highlight:#971c22;--signal:#ad2028;--wave:#363436;--grid:#35343624
+}
+:root[data-theme=studio]{
+  --paper:linear-gradient(#e6e9eb,#b5babf);--lcd:#f4f5f6;--text:#24282c;--line:#e3e6e8;--dim:#545a60;
+  --number:#40464c;--hover:#c9d0d5;--selection:#353a40;--highlight:#fff;--signal:#304f68;--wave:#343d47;--grid:#20293125;--accent:#374957
+}
+:root[data-theme=winamp]{
+  background:#161624;--ink:#f0f0f7;--paper:linear-gradient(#434462,#222236);--steel:#10101c;--key:linear-gradient(#d9e1eb,#9ca6b1);
+  --lcd:#030605;--line:#080e0c;--text:#54f76a;--number:#91ff6c;--signal:#ffce68;--selection:#142099;--hover:#15312a;
+  --dim:#95ac99;--wave:#40ff58;--led:#40ff58;--accent:#ffce68;
+  --chrome:inset 1px 1px #9899b7,inset 2px 2px #67698d,inset -1px -1px #090914,inset -2px -2px #161624;
+  --down:inset 1px 1px #05050d,inset -1px -1px #46485e
+}
+.screen,#modalBody,#notice{color:var(--text);background-color:var(--lcd)}
+.lcd{background:#1d1d1f;color:#fafaf8}
+.row,.patternName,button.fileRow,#folders button,.trackName,.mute{color:var(--text)}
+.rowNumber,.patternName b,.trackNo{color:var(--number)}
+.row:hover,.patternName:hover,button.fileRow:hover,#folders button:hover,.trackName:hover,.mute:hover{background:var(--hover)}
+.row.selected,.patternName.selected,button.fileRow.selected,#folders button.selected{background:var(--selection);color:var(--highlight)}
+.selected :is(.rowNumber,b,.seconds,.size),.fileRow.selected>span+span{color:var(--highlight)}
+#pattern,#params label output{color:var(--signal)}
+#params label,#trackTabs button[aria-pressed=true]{color:var(--text);background:var(--lcd)}
+#trackTabs button[aria-pressed=true]{color:var(--signal)}
+#scope{background:linear-gradient(90deg,var(--grid) 1px,transparent 1px) left top/12.5% 100%,linear-gradient(var(--grid) 1px,transparent 1px) left center/100% 33.33%}
+#timeAxis,.gridHeader,.stepNo{color:var(--dim)}
+.waveScreen{background:var(--lcd)}
+#modalBody canvas{background:var(--line)!important}
+#modalBody .guideBar button{color:#242527}
+[data-theme=volca] :is(.titlebar,.modalTitle){background:#f0edeb}
+[data-theme=volca] #seqScroll{--lcd:#c3c0bf;--line:#b9b6b5;--number:#191818;--text:#191818;--dim:#393737}
+[data-theme=volca] #grid :is(.track,.group).chosen{background:#fff9f6}
+[data-theme=volca] .chosen .trackName{color:var(--highlight)}
+[data-theme=volca] :is(.pad:not(.hit):before,.pad.down:not(.hit):before){background:#898586}
+[data-theme=volca] .pad.hit:before{background:#bd1d25}
+[data-theme=volca] :is(.screen,#modalBody),[data-theme=studio] :is(.screen,#modalBody){scrollbar-color:#969596 #d2d2d2}
+:is([data-theme=studio],[data-theme=volca]) [role=listbox]:focus .lead{box-shadow:inset 0 0 0 1px #a34837}
+[data-theme=studio] :is(.titlebar,.modalTitle){background:#d0d5d9}
+[data-theme=studio] #seqScroll{--lcd:#282c30;--line:#32373b;--text:#f3f4f4;--number:#d2d8dc;--dim:#b7bec3;--hover:#484e54}
+[data-theme=studio] button.primary{background:linear-gradient(#586979,#303f4b);box-shadow:inset 1px 1px #9099a0;border-color:#1d292f}
+[data-theme=winamp] :is(.titlebar,.modalTitle){background:#1d1e30}
+[data-theme=winamp] :is(.ribs,.modalTitle:before,.modalTitle:after){background:repeating-linear-gradient(#ffce68 0 1px,#9e702e 1px 2px,transparent 2px 4px)}
+[data-theme=winamp] :is(button,#modalBody button):not(.primary,.row,.patternName,.fileRow,.trackName,.mute,.pad,.stepNo,.editorPad,#switchBank,#folders button,[aria-pressed=true]){color:#171727}
+[data-theme=winamp] .screen,[data-theme=winamp] .lcd{border-color:#10101c #898ba8 #898ba8 #10101c;scrollbar-color:#797b9c #292a40}
+[data-theme=winamp] :is(.lcd,#progress){color:var(--text);background:#030605}
+[data-theme=winamp] :is(.indicator,.column span+span),[data-theme=winamp] #find::placeholder{color:#c1c4d7}
+[data-theme=winamp] :is(.tempo,#bpm,#trackTabs button[aria-pressed=true]){color:#ffce68}
+[data-theme=winamp] .digit{--off:#0e3315}
+[data-theme=winamp] #progress span:not(.used){background:#103218}
+[data-theme=winamp] :is(.modes button,#flags button){color:#1d1e30}
+[data-theme=winamp] #grid :is(.track,.group).chosen{background:#142764}
+[data-theme=winamp] #find{color:#f0f0f7}
+[data-theme=winamp] button.primary{background:linear-gradient(#4650a1,#282b60);color:#ffdf8a;box-shadow:inset 1px 1px #9294b4;border-color:#10101c}
+[data-theme=winamp] #windowMenu button:not(.primary){color:#f0f0f7}
+[data-theme=winamp] #windowMenu button:hover,[data-theme=winamp] #windowMenu button:focus-visible{background:var(--selection)}
+[data-theme=winamp] .pad:not(.hit):before{background:#223930}
+[data-theme=winamp] .track.chosen{box-shadow:inset 3px 0 #ffce68}
+[data-theme=winamp] #params input{background:linear-gradient(to right,#ffce68 var(--fill),#58585b var(--fill)) center/100% 3px no-repeat}
+[data-theme=winamp] .editorPad:not(.hit){color:#54f76a;background:#0d2318}
+[data-theme=winamp] .titlebar img{filter:brightness(1.35)}
+[data-theme=winamp] .titlebar .close:before,[data-theme=winamp] .titlebar .close:after{background:#191a24}
