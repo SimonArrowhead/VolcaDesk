@@ -3,10 +3,10 @@ import {kit, Player} from './sound.js?desk=4'
 import {waveform,edited,renderedWav} from './waveform.js'
 import {Volca,DeviceChanges} from './midi.js?desk=4'
 import {$,el,t,pl,icon,button,hint,notify,modal,close,cancelButton,primary,ask,field,slider} from './ui.js?desk=3'
-import {desktop} from './desktop.js?desk=4'
+import {desktop} from './desktop.js?desk=6'
 import {explorer} from './explorer.js?desk=4'
 
-import {guide} from './guide.js?desk=5'
+import {guide} from './guide.js?desk=6'
 import {MultiSelect,shiftOrder} from './selection.js'
 import {sessions} from './session.js'
 
@@ -815,6 +815,8 @@ function lockTransfer(locked){
   for(const node of document.querySelectorAll('section:not(#deck) .content,#deck .controls,#deck .tempo,#deck .deckBottom')){
     node.inert=locked
   }
+  if(locked)$('windowMenu').dispatchEvent(new Event('dismiss'))
+  $('windowMenu').inert=locked
   for(const id of ['open','save','language','help','view','readVolca'])$(id).disabled=locked
   for(const b of document.querySelectorAll('#deck .titlebar button'))b.disabled=locked
   if(locked)$('midi').dataset.busy='1'
@@ -968,7 +970,7 @@ for(const [id,title] of Object.entries({
   assignSlot:assignHint,
   knob:t('Drag or scroll to adjust tempo','Przeciągnij lub użyj kółka, aby zmienić tempo'),undo:'Ctrl+Z',
 }))hint($(id),title)
-$('language').querySelector('span').textContent=t('EN','PL')
+$('language').querySelector('.shortcut').textContent=t('Polski','English')
 $('find').placeholder=t('Sample','Sampel')
 $('find').title=t('Search samples','Szukaj sampli')
 $('find').oninput=()=>renderList()
@@ -1006,6 +1008,7 @@ window.addEventListener('keydown',e=>{
 window.addEventListener('keydown',e=>{
   if($('dialog').open||painting||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return
   const key=e.key.toLowerCase()
+  if((e.target.closest('#windowMenu')||e.target.id==='view')&&!e.ctrlKey&&!e.metaKey)return
   if(e.ctrlKey||e.metaKey){
     const action={o:controls.open,s:save,z:undo}[key]
     if(action){e.preventDefault();action()}
@@ -1020,7 +1023,7 @@ window.addEventListener('pagehide',()=>{
 window.addEventListener('pageshow',e=>{if(e.persisted)renderHeader()})
 desktop(guide,scopeView.redraw)
 explorer(state.bank,player,incoming,decodeFile,showFile)
-$('desktop').inert=$('taskbar').inert=true
+$('desktop').inert=$('windowMenu').inert=true
 const scheduleSession=await sessions(()=>({...state,changes,dirty:dirty(),volume:$('vol').value,empty:$('empty').checked}),data=>{
   for(const key of Object.keys(state))state[key]=data[key]
   changes=data.changes
@@ -1030,7 +1033,7 @@ const scheduleSession=await sessions(()=>({...state,changes,dirty:dirty(),volume
   $('vol').value=data.volume
   $('vol').dispatchEvent(new Event('input'))
 })
-$('desktop').inert=$('taskbar').inert=false
+$('desktop').inert=$('windowMenu').inert=false
 tempo(state.bpm)
 renderAll(true)
 rememberSession=scheduleSession

@@ -14,7 +14,6 @@
   --raised:inset 1px 1px #fff,inset -1px -1px #999;
   --down:inset 1px 1px #737374,inset -1px -1px #fff;
   --chrome:inset 1px 1px white,inset 2px 2px #eee,inset -1px -1px #797978,inset -2px -2px #bbb;
-  --task:36px;
   color:var(--ink);font:13px Tahoma,Arial,sans-serif;
   background:#39393b;
 }
@@ -42,18 +41,17 @@ input[type=checkbox]{margin:0 4px 0 0}
 a{color:inherit}
 div,span,select{scrollbar-color:#717174 #363638;scrollbar-width:thin}
 .ellipsis,.row>span,.fileRow>span,#soundName,#folderPath,#bankName,#playingName,.bottom>span,.patternName>span,#playingTime{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-.strip,.bottom,.titlebar,.modalTitle,#modalActions,label,#taskbar,#tasks,.transport,.displayTitle,.controls,.deckBottom,.knobWrap,.tempo{display:flex;align-items:center}
+.strip,.bottom,.titlebar,.modalTitle,#modalActions,label,.transport,.displayTitle,.controls,.deckBottom,.knobWrap,.tempo{display:flex;align-items:center}
 .strip,.deckBottom{justify-content:space-between;gap:5px}
 .screen,.lcd{
   background:var(--lcd);color:#e8e8e9;box-shadow:var(--down);
   border:1px solid;border-color:#69696c white white #69696c;
   font:13px var(--mono);padding:3px;overflow:auto;min-height:0
 }
-#desktop{height:calc(100dvh - var(--task));min-height:628px;position:relative;isolation:isolate}
-body{padding-bottom:var(--task)}
+#desktop{height:100dvh;min-height:628px;position:relative;isolation:isolate}
 @media(max-width:999px){#desktop{min-height:800px}}
 @media(max-width:744px){#desktop{height:1800px}}
-section,dialog,#windowMenu,#taskbar{background:var(--paper);box-shadow:var(--chrome)}
+section,dialog,#windowMenu{background:var(--paper);box-shadow:var(--chrome)}
 section{position:absolute;display:flex;flex-direction:column;container-type:inline-size}
 .content{padding:0 11px 6px;flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
 .titlebar,.modalTitle{flex:none;gap:3px;background:#dfdfde;margin:5px 5px 3px;padding:2px 4px;height:22px}
@@ -65,7 +63,8 @@ section{position:absolute;display:flex;flex-direction:column;container-type:inli
 }
 .titlebar h2,.modalTitle h2{font:600 14px/16px Space,Arial,sans-serif;text-transform:uppercase;white-space:nowrap;padding:0 6px}
 .titlebar img{height:16px;display:block;width:64px}
-#deck .dropdown{margin-right:23px}
+.titlebar .dropdown span{display:none}
+#desktop>#view{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);height:32px;gap:8px;padding-inline:16px}
 .titlebar button,#dismiss{width:20px;height:18px;padding:0;flex:none;position:relative}
 .roll:before{content:"";position:absolute;top:3px;left:4px;right:4px;height:3px;background:#252527}
 .rolled .roll:before{height:7px;top:3px;background:none;border:2px solid}
@@ -88,17 +87,11 @@ section{position:absolute;display:flex;flex-direction:column;container-type:inli
 .bottom button{height:24px}
 .column,.libHead{font:700 11px Space,Arial,sans-serif;line-height:22px;text-transform:uppercase;padding:0 3px;white-space:nowrap}
 .column span+span{font:11px var(--mono);color:#505052}
-#taskbar{position:fixed;inset:auto 0 0 0;padding:4px 7px;height:var(--task);gap:4px;z-index:2}
-#taskbar button{height:26px}
-#taskbar #view{font-weight:bold;gap:6px}
-#tasks{gap:4px;flex:1;overflow-x:auto;scrollbar-width:none}
-#tasks button{max-width:145px;flex:none;background:#d7d7d7;box-shadow:var(--down)}
-.version,#taskbar a{display:flex;align-items:center;font:12px var(--mono);margin:0 9px;text-decoration:none}
-#taskbar a:hover{text-decoration:underline}
-#windowMenu{position:fixed;z-index:3;max-height:100dvh;overflow-y:auto;width:223px;padding:5px;box-shadow:var(--chrome),4px 6px 12px #0004}
-#windowMenu button{border:0;box-shadow:none;background:none;justify-content:start;padding-left:28px;display:flex;width:100%;height:28px;position:relative}
-#windowMenu button:hover,#windowMenu button:focus-visible{background:var(--accent);color:white;filter:none;outline:0}
-#windowMenu [aria-checked=true]:before{content:"✓";position:absolute;left:9px}
+#windowMenu{position:fixed;z-index:3;max-height:100dvh;overflow-y:auto;width:min(246px,100vw);padding:5px;box-shadow:var(--chrome),4px 6px 12px #0005}
+#windowMenu :is(button,a){border:0;box-shadow:none;background:none;justify-content:start;padding:0 10px 0 28px;display:flex;align-items:center;width:100%;height:27px;position:relative;font:600 12px Space,Arial,sans-serif;color:inherit;text-decoration:none;gap:6px}
+#windowMenu :is(button,a):is(:hover,:focus-visible){background:var(--accent);color:white;filter:none;outline:0}
+#windowMenu [aria-checked=true]:before{content:"✓";position:absolute;left:8px;font-size:14px}
+#windowMenu svg{width:12px}
 hr{border:0;border-top:1px solid #aaa;border-bottom:1px solid #fff;margin:3px 4px}
 
 /* Player */
@@ -348,14 +341,7 @@ dialog::backdrop{background:#12141475}
 #modalBody label input[type=range]{width:49%}
 #modalBody output{width:62px;text-align:right;font:12px var(--mono)}
 #modalBody progress{width:100%;accent-color:var(--accent)}
-#notice{position:fixed;bottom:48px;left:50%;transform:translateX(-50%);background:var(--lcd);color:white;max-width:94%;width:max-content;padding:12px 18px;box-shadow:var(--chrome);z-index:4;font-size:14px;pointer-events:none}
-@media(max-width:744px){
-  .version,#taskbar a,#open span{display:none}
-  #taskbar button{padding-inline:6px}
-  #tasks button{max-width:100%;overflow:hidden;justify-content:start}
-  #tasks{min-width:0}
-}
-@media(max-width:480px){#save span{display:none}}
+#notice{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:var(--lcd);color:white;max-width:94%;width:max-content;padding:12px 18px;box-shadow:var(--chrome);z-index:4;font-size:14px;pointer-events:none}
 @media(pointer:coarse){
   .titlebar button{width:23px;height:20px}
   .br{width:17px;height:17px}
@@ -375,13 +361,11 @@ dialog::backdrop{background:#12141475}
 .guidePage>div{background:var(--line);padding:12px;display:grid;gap:10px;grid-template-columns:112px 1fr;min-height:80px}
 .guidePage strong{color:var(--signal);font:700 13px/1.5 var(--mono)}
 #modalActions a{margin-right:auto;font-size:12px}
-#tasks button{color:#252527}
 @media(max-width:500px){
   .guidePage>div{grid-template-columns:1fr;gap:4px;min-height:auto;padding:9px}
   .guidePage{font-size:12px}
   #modalActions a{font-size:11px}
 }
-@media(max-width:400px){#help span{display:none}}
 
 /* Correspond to the native frame, table and track palettes in Skin.cs. */
 :root{--signal:#ff514b;--text:#e6e5e3;--number:var(--signal);--hover:#434345;--selection:#b7222a;--highlight:#fff;--wave:#ececed;--grid:#ffffff22}
@@ -428,7 +412,7 @@ dialog::backdrop{background:#12141475}
 [data-theme=studio] button.primary{background:linear-gradient(#586979,#303f4b);box-shadow:inset 1px 1px #9099a0;border-color:#1d292f}
 [data-theme=winamp] :is(.titlebar,.modalTitle){background:#1d1e30}
 [data-theme=winamp] :is(.ribs,.modalTitle:before,.modalTitle:after){background:repeating-linear-gradient(#ffce68 0 1px,#9e702e 1px 2px,transparent 2px 4px)}
-[data-theme=winamp] :is(button,#modalBody button):not(.primary,.row,.patternName,.fileRow,.trackName,.trackNo,.mute,.pad,.stepNo,.editorPad,#switchBank,#folders button,#assignSlot,#midi,[aria-pressed=true]){color:#171727}
+[data-theme=winamp] :is(button,#modalBody button):not(.primary,.row,.patternName,.fileRow,.trackName,.trackNo,.mute,.pad,.stepNo,.editorPad,#switchBank,#folders button,#assignSlot,#midi,#windowMenu button,[aria-pressed=true]){color:#171727}
 [data-theme=winamp] .screen,[data-theme=winamp] .lcd{border-color:#10101c #898ba8 #898ba8 #10101c;scrollbar-color:#797b9c #292a40}
 [data-theme=winamp] :is(.lcd,#progress){color:var(--text);background:#030605}
 [data-theme=winamp] :is(.indicator,.column span+span),[data-theme=winamp] #find::placeholder{color:#c1c4d7}
@@ -439,8 +423,13 @@ dialog::backdrop{background:#12141475}
 [data-theme=winamp] #grid :is(.track,.group).chosen{background:#142764}
 [data-theme=winamp] #find{color:#f0f0f7}
 [data-theme=winamp] button.primary{background:linear-gradient(#4650a1,#282b60);color:#ffdf8a;box-shadow:inset 1px 1px #9294b4;border-color:#10101c}
-[data-theme=winamp] #windowMenu button:not(.primary){color:#f0f0f7}
-[data-theme=winamp] #windowMenu button:hover,[data-theme=winamp] #windowMenu button:focus-visible{background:var(--selection)}
+[data-theme=winamp] #windowMenu{color:#fafaff;--menu-gold:#ffda82;background:linear-gradient(#3d3f60,#26263f)}
+[data-theme=winamp] #windowMenu :is(button,a){color:#fafaff}
+[data-theme=winamp] #windowMenu [aria-checked=true]:before{color:var(--menu-gold)}
+[data-theme=winamp] #windowMenu .shortcut{color:var(--menu-gold);font-weight:bold}
+[data-theme=winamp] #windowMenu hr{border-color:#141422 transparent #67698d;margin:4px 6px}
+[data-theme=winamp] #windowMenu .themeChoice{padding-left:28px}
+[data-theme=winamp] #windowMenu :is(button,a):is(:hover,:focus-visible){color:#fff;background:#172b96;box-shadow:inset 2px 0 var(--menu-gold)}
 [data-theme=winamp] .pad:not(.hit):before{background:#223930}
 [data-theme=winamp] .track.chosen{box-shadow:inset 3px 0 #ffce68}
 [data-theme=winamp] #params input{background:linear-gradient(to right,#ffce68 var(--fill),#58585b var(--fill)) center/100% 3px no-repeat}

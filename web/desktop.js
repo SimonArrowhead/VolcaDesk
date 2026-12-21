@@ -4,7 +4,7 @@ const barHeight=30, tolerance=11
 const minima={deck:[338,186],library:[300,170],explorer:[245,180],sequence:[380,305],waveform:[300,188],editor:[360,213]}
 const labels={
   collapse:t('Roll up','Zwiń do paska'),expand:t('Restore','Rozwiń'),close:t('Close','Zamknij'),
-  view:t('View','Widok'),reset:t('Reset layout','Przywróć układ domyślny')
+  view:t('View','Widok')
 }
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(v,hi))
 const overlaps=(l,r,a,b)=>Math.min(r,b)>Math.max(l,a)
@@ -69,7 +69,10 @@ function refresh(p){
   p.node.classList.toggle('rolled',p.box.rolled)
   hint(p.roll,p.box.rolled?labels.expand:labels.collapse)
   p.roll.setAttribute('aria-expanded',!p.box.rolled)
-  p.task.hidden=p.box.hidden||!p.box.rolled
+  // Keep the menu accessible when the player or even the last panel is closed.
+  const owner=panes.find(panel=>!panel.node.hidden)
+  const host=owner?.node.querySelector('.titlebar')||area
+  if($('view').parentNode!==host)host.prepend($('view'))
   p.check.setAttribute('aria-checked',!p.box.hidden)
 }
 const key=()=>'VolcaDesk.web.layout.2.'+mode
@@ -216,15 +219,11 @@ function showMenu(target){
   $('readCommand').firstChild.textContent=$('midi').textContent.trim()
   $('readCommand').lastChild.textContent=$('midi').dataset.busy?'Esc':'Ctrl+D'
   $('disconnect').hidden=!$('connectState').classList.contains('connected')||!!$('midi').dataset.busy
-  for(const id of ['openCommand','saveCommand','bankCommand'])$(id).disabled=!!$('midi').dataset.busy
+  menu.scrollTop=0
   const box=anchor.getBoundingClientRect()
   menu.style.left=clamp(box.left,0,innerWidth-menu.offsetWidth)+'px'
   menu.style.top=clamp(box.bottom+menu.offsetHeight<=innerHeight?box.bottom:box.top-menu.offsetHeight,0,innerHeight-menu.offsetHeight)+'px'
   menu.querySelector('button').focus({preventScroll:true})
-}
-function menuItem(text,action){
-  const b=button(text,()=>{hideMenu();action()})
-  menu.append(b);return b
 }
 function appearance(redraw){
   const label=el('label','themeChoice',t('Colors','Kolorystyka'))
@@ -246,7 +245,7 @@ function appearance(redraw){
     try{localStorage.setItem(key,select.value)}catch{}
   }
   apply()
-  label.append(select);menu.append(label)
+  label.append(select);$('sessionCommand').before(label)
 }
 export function desktop(guide,redraw){
   let active='deck'
@@ -264,21 +263,28 @@ export function desktop(guide,redraw){
     ;(list||p.node).focus({preventScroll:true})
   }
   const dropdown=el('button','dropdown')
-  dropdown.onclick=()=>showMenu(dropdown)
-  hint(dropdown,labels.view)
+  dropdown.id='view'
+  dropdown.append(el('span','',labels.view))
+  hint(dropdown,labels.view+' (F10)')
+  dropdown.setAttribute('aria-controls','windowMenu')
   dropdown.setAttribute('aria-expanded','false')
-  $('view').onclick=()=>showMenu($('view'))
-  for(const [id,title,key] of [
-    ['midi',t('Read library','Pobierz bibliotekę'),'Ctrl+D'],
-    ['open',t('Open library…','Otwórz bibliotekę…'),'Ctrl+O'],
-    ['save',t('Save library','Zapisz bibliotekę'),'Ctrl+S']
-  ]){
-    const item=menuItem(title,()=>$(id).click())
-    item.id=id==='midi'?'readCommand':id+'Command'
-    item.append(el('span','shortcut',key))
-  }
-  menuItem(t('Disconnect MIDI','Rozłącz MIDI'),()=>$('midi').dispatchEvent(new Event('disconnect'))).id='disconnect'
-  menu.append(el('hr'))
+  dropdown.onclick=()=>showMenu(dropdown)
+  $('readCommand').onclick=()=>$('midi').click()
+  $('disconnect').onclick=()=>$('midi').dispatchEvent(new Event('disconnect'))
+  $('bankCommand').onclick=()=>$('switchBank').click()
+  $('resetLayout').onclick=()=>layout(true)
+  menu.addEventListener('dismiss',hideMenu)
+  menu.addEventListener('click',e=>{if(e.target.closest('button,a'))hideMenu()},true)
+  menu.addEventListener('keydown',e=>{
+    if(e.ctrlKey||e.metaKey||e.altKey||e.target.matches('select'))return
+    const keys=['ArrowDown','ArrowUp','Home','End']
+    if(!keys.includes(e.key))return
+    e.preventDefault();e.stopPropagation()
+    const items=[...menu.querySelectorAll('button:enabled,select,a')].filter(n=>!n.hidden)
+    const i=items.indexOf(e.target)
+    const j=e.key==='Home'?0:e.key==='End'?items.length-1:i+(e.key==='ArrowDown'?1:-1)
+    items[(j+items.length)%items.length].focus()
+  })
   for(const p of panes){
     const header=el('div','titlebar')
     const name=el('h2','',p.label)
@@ -310,33 +316,28 @@ export function desktop(guide,redraw){
       handle.onpointerdown=e=>begin(e,p,edge)
       p.node.append(handle)
     }
-    p.task=button(p.label,()=>reveal(p.id))
-    $('tasks').append(p.task)
-    p.check=menuItem(p.label,()=>p.box.hidden||p.box.rolled?reveal(p.id):change(p,'close'))
+    p.check=button(p.label,()=>p.box.hidden||p.box.rolled?reveal(p.id):change(p,'close'))
+    $('panelOptions').append(p.check)
     const key=Object.keys(shortcuts).find(k=>shortcuts[k]===p.id)
     if(key)p.check.append(el('span','shortcut',key))
     p.check.dataset.pane=p.id
     p.check.setAttribute('role','menuitemcheckbox')
   }
-  menu.append(el('hr'))
-  menuItem(labels.reset,()=>layout(true)).id='resetLayout'
   appearance(redraw)
-  menu.append(el('hr'))
-  const session=menuItem(t('Remember session','Zapamiętaj sesję'),()=>{})
-  session.id='sessionCommand'
-  session.setAttribute('role','menuitemcheckbox')
-  session.addEventListener('click',hideMenu)
-  menuItem(t('New / demo library…','Nowa biblioteka / demo…'),()=>$('switchBank').click()).id='bankCommand'
-  menuItem(t('Help','Pomoc'),()=>$('help').click())
   window.addEventListener('pointerdown',e=>{if(!menu.contains(e.target)&&!anchor?.contains(e.target))hideMenu()},true)
   window.addEventListener('keydown',e=>{
+    if(!$('dialog').open&&e.key==='F10'&&!e.shiftKey&&!e.ctrlKey&&!e.altKey&&!e.metaKey){
+      e.preventDefault();e.stopImmediatePropagation()
+      if(!dropdown.disabled)showMenu(dropdown)
+      return
+    }
     if(!$('dialog').open&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey&&(e.key==='F1'||shortcuts[e.key])){
       e.preventDefault();e.stopImmediatePropagation();hideMenu()
       if(e.key==='F1')guide(active)
       else reveal(shortcuts[e.key])
       return
     }
-    if(e.key==='Escape'&&(drag||anchor)){e.preventDefault();e.stopImmediatePropagation();end(true);hideMenu()}
+    if(e.key==='Escape'&&(drag||anchor)){e.preventDefault();e.stopImmediatePropagation();end(true);anchor?.focus({preventScroll:true});hideMenu()}
   },true)
   window.addEventListener('pointermove',move)
   for(const type of ['pointerup','pointercancel','lostpointercapture'])
