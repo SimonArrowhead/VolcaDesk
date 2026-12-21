@@ -26,9 +26,11 @@ Try the demo or open a local library in your browser. Click Library for **SMP** 
 
 For USB transfers use Chrome or Edge and allow Web MIDI with SysEx. The Windows app provides automatic reconnection and driver guidance. In the browser, reconnect manually if the device disconnects.
 
-Move the windows aside to reveal **You are visitor number:** and a four-digit number. The [counter](counter/) assigns one number per public IP address. A shared connection can give several people the same number. A new address can give you a different one. After 9999, new addresses see 9999 and earlier numbers stay the same.
+You can roll up the player at any time. Close it last, after closing the other windows, including rolled-up panels. Use **View** or **F10** to bring windows back.
 
-The hosted Web app makes one empty request to the [counter service](https://volcadesk-visitors.hillybrine128.chatgpt.site/) when the counter is enabled. Its database stores only a keyed digest of the connection address and the number. The request sends no files, cookies or referrer. Uncheck **Visitor counter** in the player menu to hide the background and skip future requests on that browser. Local builds skip the counter.
+Move the windows aside to see the [counter](counter/). The large digits show the same number of unique public IP addresses for everyone. The smaller dotted numbers show your visitor number and **All visits**, including repeat visits and page reloads. A shared connection can give several people the same number. A new address can give you a different one. Visitor numbers stop at 9999. All visits keeps counting. It starts with one visit for each address already recorded, as earlier repeat visits were never tracked.
+
+With the counter enabled, the hosted Web app registers a page load with the [counter service](https://volcadesk-visitors.hillybrine128.chatgpt.site/) and checks both totals every 30 seconds while the tab is visible. These checks do not add visits. The database holds a keyed digest and a number per address, plus one aggregate visit count. Requests send no files, cookies or referrer. Uncheck **View → Visitor counter** to hide it and stop requests in that browser. Local builds skip the counter.
 
 ### Earlier changes in [0.2.70](https://github.com/SimonArrowhead/VolcaDesk/releases/tag/v0.2.70)
 

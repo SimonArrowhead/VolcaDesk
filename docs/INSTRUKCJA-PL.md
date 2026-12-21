@@ -17,9 +17,11 @@ Kliknięcie Biblioteki wybiera **SMP**, a okna patternów wybierają **PTN**. Ek
 
 Do USB użyj Chrome lub Edge i zezwól na MIDI oraz SysEx. Po rozłączeniu w przeglądarce trzeba ponownie nawiązać połączenie. Automatyczne przywracanie połączenia i wskazówki dotyczące sterowników są dostępne w wersji Windows.
 
-Odsuń okna, aby zobaczyć swój numer w tle. [Licznik](../counter/) przypisuje jeden numer do publicznego adresu IP. Osoby ze wspólnym adresem zobaczą ten sam numer. Po zmianie sieci można dostać inny. Licznik zatrzymuje się na 9999. Wcześniejsze numery pozostają bez zmian.
+Główne okno możesz zwinąć w dowolnej chwili. Zamkniesz je jako ostatnie, gdy zamkniesz też pozostałe zwinięte okna. Żeby przywrócić okna, wybierz **Widok** lub naciśnij **F10**.
 
-Odznacz **Widok → Licznik odwiedzin**, żeby ukryć napis i cyfry. Przeglądarka zapamięta wybór. Przy włączonym liczniku strona wysyła puste zapytanie do [usługi licznika](https://volcadesk-visitors.hillybrine128.chatgpt.site/). Baza licznika przechowuje tylko skrót adresu IP wyliczony z tajnym kluczem oraz przypisany numer. Pliki, biblioteki i ciasteczka pozostają poza zapytaniem. Po ukryciu licznika strona pomija kolejne zapytania.
+Odsuń okna, aby zobaczyć [licznik](../counter/). Duże cyfry pokazują wszystkim tę samą liczbę różnych publicznych adresów IP. Mniejsze cyfry z kropek pokazują Twój numer i **All visits**, czyli wszystkie wejścia wraz z przeładowaniami strony. Osoby ze wspólnym IP mają ten sam numer, a po zmianie adresu możesz dostać inny. Numeracja kończy się na 9999. Liczba wszystkich wizyt rośnie dalej. Na starcie uwzględnia po jednym wejściu z każdego znanego adresu, ponieważ wcześniejszych powrotów nie rejestrowaliśmy.
+
+Gdy licznik jest włączony, przeglądarka zgłasza otwarcie strony do [usługi licznika](https://volcadesk-visitors.hillybrine128.chatgpt.site/). W widocznej karcie odświeża obie sumy co 30 sekund bez doliczania wizyt. Baza przechowuje skrót adresu wyliczony z tajnym kluczem, przypisany numer i jeden wspólny licznik wejść. Zapytania nie zawierają plików, bibliotek ani ciasteczek. Odznacz **Widok → Licznik odwiedzin**, żeby ukryć licznik i wstrzymać zapytania. Przeglądarka zapamięta wybór.
 
 ## Wcześniejsze zmiany w 0.2.70
 
