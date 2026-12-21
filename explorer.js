@@ -181,14 +181,6 @@ export function explorer(demo,player,incoming,decode,showFile){
   $('browse').onclick=()=>$('filePicker').click()
   for(const id of ['dirPicker','filePicker'])$(id).onchange=e=>{load([...e.target.files]);e.target.value=''}
   $('addFile').onclick=()=>add()
-  $('library').addEventListener('dragover',e=>{
-    if(e.dataTransfer.types.includes('application/x-volcadesk-file')){
-      e.preventDefault();$('library').classList.add('dropping')
-    }
-  })
-  $('library').addEventListener('dragleave',e=>{
-    if(!$('library').contains(e.relatedTarget))$('library').classList.remove('dropping')
-  })
   $('library').addEventListener('drop',e=>{
     if(!marks.marked.size||!e.dataTransfer.types.includes('application/x-volcadesk-file'))return
     e.preventDefault()
@@ -196,7 +188,7 @@ export function explorer(demo,player,incoming,decode,showFile){
     add(slot===undefined?undefined:Number(slot))
   })
   $('explorer').ondrop=e=>{
-    if(e.dataTransfer.files.length){e.preventDefault();e.stopPropagation();$('library').classList.remove('dropping');load([...e.dataTransfer.files])}
+    if(e.dataTransfer.files.length){e.preventDefault();e.stopPropagation();load([...e.dataTransfer.files])}
   }
   let moving
   divider.onpointerdown=e=>{
