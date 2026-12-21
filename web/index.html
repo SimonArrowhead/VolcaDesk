@@ -8,9 +8,9 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>VolcaDesk Web · volca sample 2</title>
   <link rel="icon" href="./VD.ico">
-  <link rel="stylesheet" href="./style.css?desk=4">
+  <link rel="stylesheet" href="./style.css?desk=5">
   <script defer src="./vendor/spark-md5.min.js"></script>
-  <script type="module" src="./app.js?desk=4"></script>
+  <script type="module" src="./app.js?desk=5"></script>
 </head>
 <body>
   <main id="desktop">
@@ -48,7 +48,7 @@
         <div class="libHead"><span>Slot</span><label><i data-icon="search"></i><input id="find" type="search" autocomplete="off" aria-label="Search samples"></label><span data-pl="Czas">Time</span><span data-pl="Rozmiar">Size</span></div>
         <div id="sampleList" role="listbox" aria-label="Samples" class="screen"></div>
         <div class="bottom">
-          <label class="emptySlots"><input id="empty" type="checkbox"><span data-pl="Puste">Empty</span></label>
+          <label class="emptySlots"><input id="empty" type="checkbox"><span data-pl="Pokaż puste sloty">Show empty slots</span></label>
           <span id="count"></span><span id="selectedCount"></span>
           <button id="readVolca"><i data-icon="download"></i><span data-pl="Pobierz z Volki">Read from Volca</span></button>
           <button id="sendVolca" class="primary"><i data-icon="download"></i><span data-pl="Wyślij do Volki">Send to Volca</span></button>
@@ -82,9 +82,17 @@
           <div class="screen" id="patterns"></div>
           <div class="screen" id="seqScroll"><div id="grid"></div></div>
         </div>
-        <div class="bottom"><span class="hint" data-pl="Lewy klik　uderzenie　 •　 Prawy　krok">Left click　hit　 •　 Right click　step</span>
+        <div class="bottom" id="patternActions">
+          <button id="copyPattern" data-pl="Kopiuj do…">Copy to…</button>
+          <span class="hint" data-pl="LPM uderzenie • PPM krok">Left hit • Right step</span>
           <button id="undo"><i data-icon="undo"></i><span data-pl="Cofnij">Undo</span></button>
           <button id="clear" data-pl="Wyczyść">Clear</button>
+        </div>
+        <div class="bottom" id="copyBar" hidden>
+          <label for="copyTarget" id="copySource"></label>
+          <select class="screen" id="copyTarget"></select>
+          <button id="cancelCopy" data-pl="Anuluj">Cancel</button>
+          <button id="applyCopy" disabled></button>
         </div>
       </div>
     </section>
@@ -122,11 +130,17 @@
       <div class="content">
         <div class="strip"><button id="prevPattern">◂</button><button id="nextPattern">▸</button>
           <select id="pattern" class="screen" aria-label="Pattern"></select>
-          <button id="patternOptions" data-pl="Opcje…">Options…</button>
+          <button id="renamePattern" data-pl="Zmień nazwę">Rename</button>
           <button id="run"><i data-icon="play"></i><span data-pl="Graj pattern">Play pattern</span></button>
         </div>
         <div class="strip trackSelect"><span>Track</span><div id="trackTabs"></div></div>
-        <select id="slotChoice" class="screen" aria-label="Sample / Sampel"></select>
+        <div class="strip">
+          <div class="slotPicker">
+            <button id="assignSlot" class="screen"></button>
+            <select id="slotChoice" class="screen" aria-label="Sample / Sampel"></select>
+          </div>
+          <button id="hearTrack"><i data-icon="play"></i><span data-pl="Sampel">Sample</span></button>
+        </div>
         <div id="editorSteps"></div>
         <div id="params"></div>
         <div id="flags"></div>

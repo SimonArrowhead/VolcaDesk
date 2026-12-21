@@ -2,11 +2,11 @@ import {rate, limit, pad, part, bits, setBit, patternName, rename, emptyBank, si
 import {kit, Player} from './sound.js?desk=4'
 import {waveform,edited,renderedWav} from './waveform.js'
 import {Volca,DeviceChanges} from './midi.js?desk=4'
-import {$,el,t,pl,icon,button,hint,notify,modal,close,cancelButton,primary,ask,field,toggle,slider} from './ui.js?desk=3'
+import {$,el,t,pl,icon,button,hint,notify,modal,close,cancelButton,primary,ask,field,slider} from './ui.js?desk=3'
 import {desktop} from './desktop.js?desk=4'
 import {explorer} from './explorer.js?desk=4'
 
-import {guide} from './guide.js?desk=4'
+import {guide} from './guide.js?desk=5'
 import {MultiSelect,shiftOrder} from './selection.js'
 import {sessions} from './session.js'
 
@@ -77,13 +77,14 @@ function undo() {
 }
 function reload(bank,name,source) {
   player.stop()
+  pickedSample=false
   history.length=0
   changes=new DeviceChanges(source==='usb'?bank:null)
   disk=null;state.bank=bank;state.name=name;state.source=source
   state.pattern=0;state.track=0;state.patternMode=false
   state.slot=Math.max(0,bank.slots.findIndex(Boolean))
   marks.reset([state.slot])
-  $('empty').checked=!size(bank)
+  if(!size(bank))$('empty').checked=true
   $('find').value=''
   current=++revision
   saved=source==='usb'?-1:current
@@ -96,6 +97,7 @@ function beforeReplacing(fn) {
     t('Replace','Zastąp'),fn)
 }
 function selectSlot(index,play=false,scroll=false) {
+  pickedSample=false
   disk=null
   if(play||!player.playing)setMode(false)
   if(play&&state.bank.slots[index])reveal('waveform')
@@ -155,12 +157,30 @@ function choosePattern(index){
   state.pattern=(index+16)%16;renderGrid()
   if(play)togglePlay()
 }
-function chooseTrack(i){
+function chooseTrack(i,follow=true){
   state.track=i
   grid.querySelectorAll('[data-row]').forEach(n=>n.classList.toggle('chosen',+n.dataset.row===i))
   const slot=sequence()[part(i)]
-  if(state.bank.slots[slot])selectSlot(slot,false,true)
+  if(follow&&!pickedSample&&state.bank.slots[slot])selectSlot(slot,false,true)
   renderEditor()
+  rememberSession()
+}
+const assignHint=t('Click to assign the selected Library sample','Kliknij, aby przypisać zaznaczony sampel z Biblioteki')
+function assignSample(track,slot){
+  if(transfer||painting||!state.bank.slots[slot])return
+  state.track=track
+  changePattern(p=>p[part(track)]=slot)
+  chooseTrack(track,false)
+  reveal('editor')
+}
+function assignSelected(track){
+  const ids=marks.selection
+  if(ids.length!==1||!state.bank.slots[ids[0]]){
+    reveal('library')
+    notify(t('Select one recording in Library first.','Najpierw zaznacz jedno nagranie w Bibliotece.'))
+    return
+  }
+  assignSample(track,ids[0])
 }
 function renderEditor(){
   const p=sequence(),k=part(state.track)
@@ -170,9 +190,12 @@ function renderEditor(){
     return b
   }))
   const options=state.bank.slots.map((s,i)=>new Option('SLOT '+pad(i)+'   '+caption(s),i))
+  $('assignSlot').textContent=options[p[k]].text
+  $('hearTrack').disabled=!state.bank.slots[p[k]]
   $('slotChoice').replaceChildren(...options);$('slotChoice').value=p[k]
   $('slotChoice').onchange=e=>{
     const index=+e.target.value
+    pickedSample=false
     changePattern(d=>{d[k]=index})
     if(state.bank.slots[index])selectSlot(index,false,true)
   }
@@ -203,9 +226,13 @@ function renderEditor(){
 function toggleBit(at,i){changePattern(p=>setBit(p,at,i,!(bits(p,at)&(1<<i))))}
 
 const list=$('sampleList')
+let pickedSample=false
 const marks=new MultiSelect(list,{
   selectable:i=>!!state.bank.slots[i],
-  single:(id,click)=>selectSlot(id,click),
+  single:(id,click)=>{
+    selectSlot(id,click)
+    pickedSample=!!state.bank.slots[id]
+  },
   play:id=>{
     if(!state.bank.slots[id])return
     disk=null;state.slot=id;setMode(false);renderSound()
@@ -220,6 +247,7 @@ const marks=new MultiSelect(list,{
   undo,
   changed:ids=>{
     const n=ids.filter(i=>state.bank.slots[i]).length
+    if(n!==1)pickedSample=false
     $('selectedCount').textContent=n>1?'✓ '+n:''
     $('selectedCount').title=t('Selected samples','Zaznaczone sample')
     $('count').hidden=n>1
@@ -384,17 +412,19 @@ function changePattern(fn) {
   remember(()=>{state.pattern=i; state.bank.patterns[i]=old})
   renderGrid()
 }
+const renameHint=t('Right-click to rename','Prawy klik zmienia nazwę')
 function renderGrid(){
+  closeCopy()
   const p=sequence(), options=state.bank.patterns.map((pattern,i)=>new Option(pad(i+1,2)+'  '+(patternName(pattern)||t('Pattern','Pattern')+' '+pad(i+1,2)),i))
   $('pattern').replaceChildren(...options)
   $('pattern').value=state.pattern
   const patternList=$('patterns'),offset=patternList.scrollTop
   patternList.replaceChildren(...state.bank.patterns.map((pattern,i)=>{
     const name=patternName(pattern)
-    const b=button('',()=>choosePattern(i),'patternName'+(i===state.pattern?' selected':'')+(name?'':' empty'))
+    const b=button('',()=>{choosePattern(i);reveal('editor')},'patternName'+(i===state.pattern?' selected':'')+(name?'':' empty'))
     b.append(el('b','',pad(i+1,2)),el('span','ellipsis',name||'—'))
-    b.title=options[i].text
-    b.oncontextmenu=e=>{e.preventDefault();choosePattern(i);patternOptions()}
+    b.title=options[i].text+' · '+renameHint
+    b.oncontextmenu=e=>{e.preventDefault();if(state.pattern!==i)choosePattern(i);renamePattern()}
     return b
   }))
   patternList.scrollTop=offset
@@ -405,14 +435,16 @@ function renderGrid(){
     else {
       const row=el('div','track'+(p[pos+9]&16?'':' muted'))
       row.dataset.row=i;row.classList.toggle('alt',i%2===1);row.classList.toggle('chosen',i===state.track)
-      const name=button('',()=>{chooseTrack(i);editTrack(i)},'trackName')
-      name.append(el('span','trackNo',pad(index)),el('span','ellipsis',s?caption(s):'—'))
+      const number=button(pad(index),()=>assignSelected(i),'trackNo')
+      hint(number,'Track '+pad(i+1,2)+' · '+assignHint)
+      const name=button('',()=>{chooseTrack(i);reveal('editor')},'trackName')
+      name.append(el('span','ellipsis',s?caption(s):'—'))
       hint(name,t('Edit track ','Edytuj track ')+(i+1)+' · '+pad(index)+' '+caption(s))
       const mute=button('',()=>changePattern(d=>{d[pos+9]^=16}),'mute')
       mute.append(icon(p[pos+9]&16?'speaker':'muted'))
       hint(mute,(p[pos+9]&16?t('Mute','Wycisz'):t('Unmute','Włącz'))+' '+pad(i+1,2))
       mute.setAttribute('aria-pressed',!(p[pos+9]&16))
-      row.append(name,mute);frag.append(row)
+      row.append(number,name,mute);frag.append(row)
     }
     for(let g=0;g<4;g++) {
       const group=el('div','group')
@@ -499,45 +531,98 @@ grid.ondrop=e=>{
   const target=e.target.closest('[data-track],.track')
   if(!target||!data||!state.bank.slots[+data])return
   const i=target.matches('.track')?[...grid.querySelectorAll('.track')].indexOf(target):+target.dataset.track
-  if(i>=0){changePattern(p=>p[part(i)]=+data);chooseTrack(i)}
+  if(i>=0)assignSample(i,+data)
 }
-function editTrack(i){
-  const k=part(i),p=sequence(),slots=el('select')
-  state.bank.slots.forEach((s,j)=>slots.add(new Option(pad(j)+'  '+caption(s),j)))
-  slots.value=p[k]
-  const level=slider(t('Level','Poziom'),0,127,p[k+10]&127)
-  const pan=slider(t('Pan','Panorama'),-64,63,(p[k+11]&127)-64)
-  const speed=slider(t('Speed','Prędkość'),0,127,p[k+12]&127)
-  const reverse=toggle(t('Reverse','Odwróć'),p[k+9]&8)
-  const loop=toggle(t('Loop','Pętla'),p[k+9]&2)
-  const play=button(t('Preview','Odsłuch'),()=>player.preview(state.bank.slots[+slots.value]))
-  modal('Track '+pad(i+1,2),[field(t('Sample','Sampel'),slots),level.label,pan.label,speed.label,reverse.label,loop.label],
-    [cancelButton(),play,primary(t('Apply','Zastosuj'),()=>{
-      changePattern(p=>{
-        p[k]=+slots.value
-        p[k+9]=(p[k+9]&~10)|(reverse.control.checked?8:0)|(loop.control.checked?2:0)
-        ;[level.value(),pan.value()+64,speed.value()].forEach((value,j)=>p[k+10+j]=(p[k+10+j]&128)|value)
-      })
-      close()
-      if(state.bank.slots[+slots.value])selectSlot(+slots.value,false,true)
-    })])
+$('assignSlot').ondragover=grid.ondragover
+$('assignSlot').ondrop=e=>{
+  e.preventDefault()
+  const slot=e.dataTransfer.getData('application/x-volcadesk-index')
+  if(slot!=='')assignSample(state.track,+slot)
 }
-function patternOptions(){
-  const name=el('input')
-  name.maxLength=32;name.value=patternName(sequence())
-  const target=el('select')
-  for(let i=0;i<16;i++)if(i!==state.pattern)target.add(new Option(pad(i+1,2)+'  '+(patternName(state.bank.patterns[i])||'—'),i))
-  modal(t('Pattern settings','Ustawienia patternu'),[field(t('Name','Nazwa'),name),field(t('Copy to','Kopiuj do'),target)],
-    [cancelButton(),button(t('Copy…','Kopiuj…'),()=>{
-      const i=+target.value
-      ask(t('Replace pattern ','Zastąpić pattern ')+pad(i+1,2)+'?',target.selectedOptions[0].text,t('Copy','Kopiuj'),()=>{
-        const old=state.bank.patterns[i]
-        state.bank.patterns[i]=sequence().slice()
-        rename(state.bank.patterns[i],name.value)
+function renamePattern(){
+  if(transfer||painting)return
+  reveal('sequence')
+  closeCopy()
+  const i=state.pattern,row=$('patterns').children[i]
+  if($('patternNameInput'))return $('patternNameInput').focus()
+  const field=el('label','patternName selected editing')
+  const input=el('input')
+  input.id='patternNameInput'
+  input.maxLength=32;input.spellcheck=false;input.autocomplete='off'
+  input.value=patternName(sequence())
+  hint(input,t('Pattern name · Enter to save, Esc to cancel','Nazwa patternu · Enter zatwierdza, Esc anuluje'))
+  field.append(el('b','',pad(i+1,2)),input)
+  row.replaceWith(field)
+  function finish(commit,focus){
+    if(!field.isConnected)return
+    input.onblur=null
+    field.replaceWith(row)
+    if(commit&&state.pattern===i&&!transfer){
+      const name=input.value.trim().replace(/[^\x20-\x7e]/g,'?')
+      if(name!==patternName(sequence())){
+        const old=sequence().slice()
+        rename(sequence(),name)
         remember(()=>{state.pattern=i;state.bank.patterns[i]=old})
-        state.pattern=i;renderGrid()
-      })
-    }),primary(t('Rename','Zmień nazwę'),()=>{changePattern(p=>rename(p,name.value));close()})])
+        // Keep the grid mounted when a click on another control commits the name.
+        const title=pad(i+1,2)+'  '+(name||'Pattern '+pad(i+1,2))
+        $('pattern').options[i].text=title
+        row.lastElementChild.textContent=name||'—'
+        row.classList.toggle('empty',!name)
+        row.title=title+' · '+renameHint
+        renderSound()
+      }
+    }
+    if(focus)row.focus({preventScroll:true})
+  }
+  input.onblur=()=>finish(true,false)
+  input.onkeydown=e=>{
+    if(e.isComposing)return
+    if(e.key==='Escape'||e.key==='Enter'||((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s')){
+      e.preventDefault();e.stopPropagation()
+      finish(e.key!=='Escape',true)
+      if(e.key.toLowerCase()==='s')save()
+    }
+  }
+  field.scrollIntoView({block:'nearest',inline:'nearest'})
+  input.focus({preventScroll:true});input.select()
+}
+function closeCopy(){
+  $('copyBar').hidden=true
+  $('patternActions').hidden=false
+}
+function copyPattern(){
+  const target=$('copyTarget'),source=state.pattern
+  $('patternActions').hidden=true
+  $('copyBar').hidden=false
+  $('copySource').textContent='PTN '+pad(source+1,2)+' →'
+  const placeholder=new Option(t('Choose a destination','Wybierz cel'),'')
+  placeholder.disabled=true
+  target.replaceChildren(placeholder)
+  for(const entry of $('pattern').options)if(+entry.value!==source)target.add(new Option(entry.text,entry.value))
+  target.value=''
+  target.onchange=()=>{
+    $('applyCopy').disabled=!target.value
+    $('applyCopy').textContent=target.value?t('Replace ','Zastąp ')+pad(+target.value+1,2):t('Copy','Kopiuj')
+  }
+  target.onchange()
+  target.focus()
+}
+$('copyBar').onkeydown=e=>{
+  if(e.key!=='Escape')return
+  e.preventDefault();e.stopPropagation()
+  closeCopy();$('copyPattern').focus()
+}
+function applyCopy(){
+  const value=$('copyTarget').value,i=+value,source=state.pattern
+  if(transfer||!value||source===i||!state.bank.patterns[i])return
+  const old=state.bank.patterns[i],next=sequence().slice()
+  if(!old.every((b,j)=>b===next[j])){
+    state.bank.patterns[i]=next
+    remember(()=>{state.pattern=i;state.bank.patterns[i]=old})
+  }
+  choosePattern(i)
+  $('patterns').children[i].focus({preventScroll:true})
+  $('patterns').children[i].scrollIntoView({block:'nearest'})
 }
 function editSample(){
   const s=sound(),i=state.slot
@@ -867,7 +952,9 @@ const controls={
   prevPattern:()=>choosePattern(state.pattern-1),nextPattern:()=>choosePattern(state.pattern+1),
   preview:()=>state.patternMode?togglePlay():player.preview(monitor(),0,state.loop,!!disk),stop:()=>{player.stop();scopeView.resetPosition()},next:()=>advance(1),prev:()=>advance(-1),
   repeat:()=>{state.loop=!state.loop;if(player.previewVoice)player.preview(monitor(),0,state.loop,!!disk);displayTransport()},
-  run:togglePlay,patternOptions,undo,
+  run:togglePlay,renamePattern,copyPattern,applyCopy,cancelCopy:closeCopy,undo,
+  assignSlot:()=>assignSelected(state.track),
+  hearTrack:()=>player.preview(state.bank.slots[sequence()[part(state.track)]]),
   clear:()=>ask(t('Clear hits?','Usunąć uderzenia?'),t('Clear all 10 tracks in this pattern. Sample assignments and track settings stay in place.','Usuniesz uderzenia ze wszystkich 10 tracków bieżącego patternu. Przypisania i ustawienia pozostaną bez zmian.'),t('Clear','Wyczyść'),()=>changePattern(p=>{
     for(let i=0;i<10;i++)p.fill(0,part(i)+2,part(i)+4)
   })),
@@ -876,14 +963,19 @@ const controls={
 for(const [id,action] of Object.entries(controls))$(id).onclick=action
 for(const [id,title] of Object.entries({
   prev:t('Previous','Poprzedni'),next:t('Next','Następny'),preview:t('Play','Odtwórz'),
-  stop:'Stop',repeat:t('Loop sample','Zapętl sampel'),patternOptions:t('Rename or copy pattern','Zmień nazwę lub kopiuj pattern'),
+  stop:'Stop',repeat:t('Loop sample','Zapętl sampel'),renamePattern:t('Rename in the pattern list','Zmień nazwę na liście patternów'),
+  hearTrack:t('Preview the assigned sample','Odsłuchaj przypisany sampel'),
+  assignSlot:assignHint,
   knob:t('Drag or scroll to adjust tempo','Przeciągnij lub użyj kółka, aby zmienić tempo'),undo:'Ctrl+Z',
 }))hint($(id),title)
 $('language').querySelector('span').textContent=t('EN','PL')
 $('find').placeholder=t('Sample','Sampel')
 $('find').title=t('Search samples','Szukaj sampli')
 $('find').oninput=()=>renderList()
-$('empty').onchange=()=>{renderList();list.focus({preventScroll:true})}
+$('empty').onchange=()=>{
+  renderList(true);rememberSession()
+  list.focus({preventScroll:true})
+}
 $('desktop').addEventListener('pointerdown',()=>{
   if(receipt){receipt=null;displayDeck()}
 },true)
@@ -903,6 +995,7 @@ window.addEventListener('keydown',e=>{
   if($('dialog').open)return
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'&&!e.altKey&&!e.shiftKey){
     e.preventDefault();e.stopImmediatePropagation()
+    $('patternNameInput')?.blur()
     if(!e.repeat&&!transfer&&!painting)receive()
   }else if(transfer){
     if(e.key==='Escape')cancelTransfer()

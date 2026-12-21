@@ -193,7 +193,8 @@ hr{border:0;border-top:1px solid #aaa;border-bottom:1px solid #fff;margin:3px 4p
 .row.selected,.patternName.selected,button.fileRow.selected,#folders button.selected{background:var(--accent);color:white}
 .selected :is(.rowNumber,b,.seconds,.size),.fileRow.selected>span+span{color:white}
 .noResults{padding:14px;color:var(--dim)}
-.emptySlots{font:12px Tahoma,sans-serif;text-transform:none}
+.emptySlots{font:12px Tahoma,sans-serif;text-transform:none;cursor:pointer;line-height:12px}
+.emptySlots input{flex:none;cursor:pointer;width:14px;height:14px}
 #count{white-space:nowrap}
 #library.dropping #sampleList{outline:2px solid #f1584b;outline-offset:-3px}
 .explorerTools{height:31px}
@@ -227,10 +228,13 @@ hr{border:0;border-top:1px solid #aaa;border-bottom:1px solid #fff;margin:3px 4p
 #patterns{display:grid;grid-template-rows:repeat(16,minmax(22px,1fr));align-content:start}
 .patternName{height:100%;gap:9px}
 .patternName b{flex:none}
+.patternName.editing{gap:5px;outline:1px solid currentColor;outline-offset:-2px}
+#patternNameInput{background:transparent;flex:1;border:0;padding:0;outline:none;user-select:text}
 #grid{display:grid;grid-template-columns:40% repeat(4,1fr);grid-template-rows:21px repeat(10,minmax(25px,1fr));height:100%;min-height:270px;min-width:251px}
 .track,.group,.gridHeader{display:flex;align-items:center}
 .trackName{height:100%;gap:10px;flex:1}
-.trackName .trackNo{flex:none}
+#grid .trackNo{flex:none;height:100%;font:bold 13px var(--mono);color:var(--number);padding:0 3px 0 7px;background:none;border:0;box-shadow:none}
+#grid .trackNo:hover,#assignSlot:hover{outline:1px solid currentColor;outline-offset:-2px}
 .mute{width:23px;height:100%;padding:0 4px;color:#bcbcbf}
 .muted .mute{color:var(--led)}
 .muted .trackName{opacity:.52}
@@ -254,6 +258,13 @@ hr{border:0;border-top:1px solid #aaa;border-bottom:1px solid #fff;margin:3px 4p
 .current:after{content:'';position:absolute;top:0;bottom:0;left:50%;border-left:1px solid #f5bb55;pointer-events:none}
 .stepNo.current:after{top:auto;border:4px solid transparent;border-top-color:#f5bb55;transform:translate(-50%,50%)}
 #sequence .bottom .hint{font:11px var(--mono)}
+#patternActions .hint{margin-inline:auto}
+#copyBar label{white-space:nowrap;flex:none}
+#copyBar select{flex:1;height:24px;padding:1px 5px}
+#copyBar button,#patternActions button{flex:none}
+.slotPicker{display:flex;flex:1;align-items:stretch}
+#editor #assignSlot{display:block;flex:1;overflow:hidden;text-overflow:ellipsis;text-align:left;background:var(--lcd);color:var(--text);font:12px var(--mono);box-shadow:var(--down)}
+#editor #slotChoice{width:24px;padding:0;flex:none}
 #editor .content{justify-content:space-between;gap:4px;padding-block:2px 9px}
 #editor .strip{gap:3px}
 #editor .strip button,#flags button,#trackTabs button{height:clamp(21px,3.8cqw,29px);font-size:11px;padding:0 6px}
@@ -277,6 +288,7 @@ hr{border:0;border-top:1px solid #aaa;border-bottom:1px solid #fff;margin:3px 4p
   #grid{grid-template-columns:38% repeat(4,1fr)}
   .group{gap:1px;padding-right:2px}
   .trackName,.patternName,.stepNo{font-size:11px;gap:4px;padding-inline:3px}
+  #grid .trackNo{font-size:11px;padding-inline:4px 1px}
   .stepNo{font-size:9px;padding:0}
   .stepNo:not(.down,[data-step="15"],.skip){font-size:0}
   .stepNo:not(.down,[data-step="15"],.skip):before{content:"·";font:12px var(--mono)}
@@ -286,6 +298,7 @@ hr{border:0;border-top:1px solid #aaa;border-bottom:1px solid #fff;margin:3px 4p
   #editorSteps{gap:2px}
   #editorSteps .editorPad{font-size:10px}
   #sequence .hint{font-size:0!important}
+  #copyBar button,#patternActions button{font-size:11px;padding-inline:5px}
 }
 @media(max-width:780px){.pad,.stepNo{touch-action:manipulation}}
 @container(max-width:380px){
@@ -415,7 +428,7 @@ dialog::backdrop{background:#12141475}
 [data-theme=studio] button.primary{background:linear-gradient(#586979,#303f4b);box-shadow:inset 1px 1px #9099a0;border-color:#1d292f}
 [data-theme=winamp] :is(.titlebar,.modalTitle){background:#1d1e30}
 [data-theme=winamp] :is(.ribs,.modalTitle:before,.modalTitle:after){background:repeating-linear-gradient(#ffce68 0 1px,#9e702e 1px 2px,transparent 2px 4px)}
-[data-theme=winamp] :is(button,#modalBody button):not(.primary,.row,.patternName,.fileRow,.trackName,.mute,.pad,.stepNo,.editorPad,#switchBank,#folders button,[aria-pressed=true]){color:#171727}
+[data-theme=winamp] :is(button,#modalBody button):not(.primary,.row,.patternName,.fileRow,.trackName,.trackNo,.mute,.pad,.stepNo,.editorPad,#switchBank,#folders button,#assignSlot,#midi,[aria-pressed=true]){color:#171727}
 [data-theme=winamp] .screen,[data-theme=winamp] .lcd{border-color:#10101c #898ba8 #898ba8 #10101c;scrollbar-color:#797b9c #292a40}
 [data-theme=winamp] :is(.lcd,#progress){color:var(--text);background:#030605}
 [data-theme=winamp] :is(.indicator,.column span+span),[data-theme=winamp] #find::placeholder{color:#c1c4d7}
@@ -445,7 +458,7 @@ dialog::backdrop{background:#12141475}
 #deck .now{min-width:0;grid-template-columns:minmax(0,1fr)}
 #deck[aria-busy=true] .tempo{display:none}
 #sendVolca svg{transform:rotate(180deg)}
-#library .bottom button{padding-inline:7px;min-width:fit-content}
+#library .bottom button{padding-inline:7px;flex:none}
 #library #sendVolca:disabled{opacity:.59;filter:saturate(.34)}
 #library .bottom{gap:5px}
 #readVolca{margin-left:auto}
@@ -453,11 +466,12 @@ dialog::backdrop{background:#12141475}
 @container(max-width:470px){
   #library .bottom button{font-size:11px;padding-inline:5px}
   #library .bottom button svg{display:none}
-  #library .bottom #count:has(+ #selectedCount:not(:empty)){display:none}
+  .emptySlots{font-size:11px}
 }
 @container(max-width:400px){
   #library .bottom #count{display:none}
   #library .bottom{font-size:10px}
+  #library .bottom button{padding-inline:4px}
 }
 @container(max-width:340px){
   #library .bottom #selectedCount{display:none}
