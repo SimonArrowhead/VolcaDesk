@@ -70,6 +70,7 @@ section{position:absolute;display:flex;flex-direction:column;container-type:inli
 .rolled .roll:before{height:7px;top:3px;background:none;border:2px solid}
 .close:before,.close:after{content:"";width:13px;height:2px;background:#d10e1e;transform:rotate(45deg);position:absolute}
 .close:after{transform:rotate(-45deg)}
+#deck .close:disabled,#windowMenu [data-pane=deck]:disabled{opacity:.42;filter:grayscale(1);cursor:default}
 .dropdown:before{content:"";border-top:5px solid;border-left:5px solid transparent;border-right:5px solid transparent}
 .rolled .content,.rolled .edge{display:none}
 .edge{position:absolute;touch-action:none;z-index:1}
@@ -116,12 +117,24 @@ hr{border:0;border-top:1px solid #aaa;border-bottom:1px solid #fff;margin:3px 4p
 /* A fixed wallpaper behind the movable windows, including in the narrow stacked layout. */
 #visits{
   position:fixed;inset:0;pointer-events:none;z-index:-1;
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:min(5dvh,5vw);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:min(3.6dvh,4vw);
   color:#d5d4d1;font:600 clamp(13px,min(3.9vw,5dvh),50px) var(--mono);letter-spacing:.085em;
   background:radial-gradient(ellipse at center,#28282b,#18181b 80%);
 }
 #visitDigits{display:flex;gap:min(3.5vw,5dvh);filter:drop-shadow(0 0 1vmin color-mix(in srgb,var(--led) 18%,transparent))}
-#visitDigits .digit{height:min(34vw,44dvh);--off:#382628}
+#visitDigits .digit{height:min(34vw,41dvh);--off:#382628}
+#visitDetails{
+  display:flex;align-items:center;justify-content:center;gap:1.75em;
+  font:500 clamp(12px,min(1.7vw,2dvh),15px) var(--mono);letter-spacing:.06em;color:#d5d4d1
+}
+#visitDetails>div{display:flex;align-items:center;gap:1em}
+#visitorIdentity:not([hidden])+#allVisits{border-left:1px solid #ffffff42;padding-left:1.75em}
+#visitDetails svg{width:auto;height:clamp(16px,3dvh,28px);max-width:38vw;color:var(--led)}
+@media(max-width:680px){
+  #visitDetails{flex-direction:column;gap:min(1em,2dvh)}
+  #visitorIdentity:not([hidden])+#allVisits{border:0;padding:0}
+  #visitDetails svg{height:clamp(14px,min(5.5vw,3dvh),21px)}
+}
 #visitDigits i:is(:nth-child(1),:nth-child(4),:nth-child(7)){
   width:80%;left:10%;height:8.5%;
   clip-path:polygon(0 50%,10% 0,90% 0,100% 50%,90% 100%,10% 100%);

@@ -3,10 +3,10 @@ import {kit, Player} from './sound.js?desk=4'
 import {waveform,renderedWav} from './waveform.js?desk=8'
 import {Volca,DeviceChanges} from './midi.js?desk=8'
 import {$,el,t,pl,icon,button,hint,notify,modal,close,cancelButton,primary,ask,field,slider} from './ui.js?desk=3'
-import {desktop} from './desktop.js?desk=9'
+import {desktop} from './desktop.js?desk=12'
 import {explorer} from './explorer.js?desk=7'
 
-import {guide} from './guide.js?desk=11'
+import {guide} from './guide.js?desk=12'
 import {MultiSelect,shiftOrder} from './selection.js'
 import {sessions} from './session.js?desk=9'
 
@@ -125,10 +125,35 @@ function ledDigit(d){
   for(let j=0;j<7;j++)n.append(el('i',mask&(1<<j)?'lit':''))
   return n
 }
+function drawDots(svg,number){
+  // Five columns per digit, one bit per dot. Leave two columns between digits.
+  const rows=[
+    [14,17,17,17,17,17,14],[4,12,4,4,4,4,14],[14,17,1,2,4,8,31],
+    [30,1,1,14,1,1,30],[2,6,10,18,31,2,2],[31,16,16,30,1,1,30],
+    [14,16,16,30,17,17,14],[31,1,2,4,8,8,8],[14,17,17,14,17,17,14],
+    [14,17,17,15,1,1,14]
+  ]
+  const digits=String(number).padStart(4,'0')
+  svg.setAttribute('viewBox','0 0 '+(digits.length*7-2)+' 7')
+  const dots=document.createDocumentFragment()
+  Array.from(digits).forEach((digit,i)=>rows[digit].forEach((mask,y)=>{
+    for(let x=0;x<5;x++)if(mask&(16>>x)){
+      const dot=document.createElementNS(svg.namespaceURI,'circle')
+      dot.setAttribute('cx',i*7+x+.5)
+      dot.setAttribute('cy',y+.5)
+      dot.setAttribute('r','.38')
+      dots.append(dot)
+    }
+  }))
+  svg.replaceChildren(dots)
+  svg.parentElement.hidden=false
+  $('visitDetails').hidden=false
+}
 function showVisits(){
   if(location.origin!=='https://simonarrowhead.github.io'||!/^\/VolcaDesk\/(?:index\.html)?$/.test(location.pathname))return
   const counter=$('visits'),menu=$('visitsCommand'),key='VolcaDesk.web.visits.visible'
-  let loaded=false,request=null
+  const totalLabel=t('Unique visitors','Unikalni odwiedzający')
+  let total=0,ordinal=null,all=0,posted=false,request=null,refreshTimer
   function draw(value,title){
     $('visitDigits').replaceChildren(...Array.from(value,ledDigit))
     hint(counter,title)
@@ -136,29 +161,54 @@ function showVisits(){
   async function load(){
     const controller=request=new AbortController()
     const timer=setTimeout(()=>controller.abort(),6000)
-    draw('----',t('Loading visitor number…','Pobieranie numeru odwiedzającego…'))
+    // At most one registration per document, even if a response was lost.
+    const method=posted?'GET':'POST'
+    posted=true
+    if(!total)draw('----',t('Loading visitor counter…','Pobieranie licznika odwiedzin…'))
     try{
       const response=await fetch('https://volcadesk-visitors.hillybrine128.chatgpt.site/visit',{
-        method:'POST',credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',redirect:'error',signal:controller.signal
+        method,credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',redirect:'error',signal:controller.signal
       })
       if(!response.ok)throw Error()
-      const {value}=await response.json()
+      const {value,number,visits}=await response.json()
       if(!Number.isSafeInteger(value)||value<1||value>9999)throw Error()
-      if(request!==controller)return
-      loaded=true
-      draw(String(value).padStart(4,'0'),t('Visitor number','Numer odwiedzającego')+' '+value)
+      if(request!==controller||value<total)return
+      if(!total&&Number.isSafeInteger(number)&&number>0&&number<=value){
+        ordinal=number
+        drawDots($('visitorDots'),ordinal)
+      }
+      if(Number.isSafeInteger(visits)&&visits>=value&&visits>all){
+        all=visits
+        drawDots($('allVisitDots'),all)
+      }
+      const personal=ordinal?' · '+t('Your number','Twój numer')+' '+ordinal:''
+      const loads=all?' · '+t('All visits','Wszystkie wizyty')+' '+all:''
+      const title=totalLabel+' '+value+personal+loads
+      if(value!==total)draw(String(value).padStart(4,'0'),title)
+      else if(counter.title!==title)hint(counter,title)
+      total=value
     }catch{
-      if(request===controller)draw('----',t('Visitor number unavailable','Numer odwiedzającego niedostępny'))
+      if(request===controller&&!total)draw('----',t('Visitor counter unavailable','Licznik odwiedzin niedostępny'))
     }finally{
       clearTimeout(timer)
-      if(request===controller)request=null
+      if(request===controller){
+        request=null
+        if(!counter.hidden&&!document.hidden)refreshTimer=setTimeout(sync,30000)
+      }
     }
   }
+  function sync(){
+    clearTimeout(refreshTimer)
+    if(counter.hidden||document.hidden){
+      // Let an initial registration finish so a quick tab switch keeps the ordinal.
+      if(total){request?.abort();request=null}
+    }else if(!request)load()
+  }
+  document.addEventListener('visibilitychange',sync)
   function display(visible){
     counter.hidden=!visible
     menu.setAttribute('aria-checked',String(visible))
-    if(!visible){request?.abort();request=null}
-    else if(!loaded&&!request)load()
+    sync()
   }
   menu.hidden=false
   menu.onclick=()=>{
@@ -914,7 +964,7 @@ function lockTransfer(locked){
   if(locked)$('windowMenu').dispatchEvent(new Event('dismiss'))
   $('windowMenu').inert=locked
   for(const id of ['open','save','language','help','view','readVolca'])$(id).disabled=locked
-  for(const b of document.querySelectorAll('#deck .titlebar button'))b.disabled=locked
+  for(const b of document.querySelectorAll('#deck .titlebar button'))b.inert=locked
   if(locked)$('midi').dataset.busy='1'
   else delete $('midi').dataset.busy
   $('midi').hidden=!locked

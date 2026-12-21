@@ -69,11 +69,25 @@ function refresh(p){
   p.node.classList.toggle('rolled',p.box.rolled)
   hint(p.roll,p.box.rolled?labels.expand:labels.collapse)
   p.roll.setAttribute('aria-expanded',!p.box.rolled)
-  // Keep the menu accessible when the player or even the last panel is closed.
-  const owner=panes.find(panel=>!panel.node.hidden)
-  const host=owner?.node.querySelector('.titlebar')||area
-  if($('view').parentNode!==host)host.prepend($('view'))
   p.check.setAttribute('aria-checked',!p.box.hidden)
+}
+const player=panes.find(p=>p.id==='deck')
+const otherWindowsOpen=()=>panes.some(p=>p!==player&&!p.box.hidden)
+function syncPlayer(){
+  const blocked=otherWindowsOpen()
+  // Also repair saved layouts from before the player had to close last.
+  if(blocked&&player.box.hidden){
+    player.box.hidden=false
+    player.box.rolled=false
+    refresh(player)
+  }
+  const reason=t('Close the other windows first','Najpierw zamknij pozostałe okna')
+  player.close.disabled=blocked
+  hint(player.close,blocked?reason:labels.close)
+  player.check.disabled=blocked&&!player.box.rolled
+  player.check.title=player.check.disabled?reason:''
+  const host=player.box.hidden?area:player.node.querySelector('.titlebar')
+  if($('view').parentNode!==host)host.prepend($('view'))
 }
 const key=()=>'VolcaDesk.web.layout.2.'+mode
 function save(){
@@ -99,6 +113,7 @@ function layout(reset=false){
     }
     refresh(p)
   }
+  syncPlayer()
   const order=[...panes].sort((a,b)=>(last?.boxes?.[a.id]?.z||0)-(last?.boxes?.[b.id]?.z||0))
   z=1
   for(const p of order)p.node.style.zIndex=++z
@@ -106,12 +121,14 @@ function layout(reset=false){
 }
 function focus(p){p.node.style.zIndex=++z}
 function change(p,action){
+  if(p===player&&action==='close'&&(otherWindowsOpen()||menu.inert))return
   if(action==='roll')p.box.rolled=!p.box.rolled
   else{
     p.box.hidden=action==='close'
     if(!p.box.hidden)p.box.rolled=false
   }
   refresh(p)
+  syncPlayer()
   if(!p.box.hidden){
     focus(p)
     if(action==='show')p.node.scrollIntoView({block:'nearest',inline:'nearest'})
@@ -297,9 +314,9 @@ export function desktop(guide,redraw,selectPane){
     header.onpointerdown=e=>begin(e,p)
     header.ondblclick=e=>{if(!e.target.closest('button'))change(p,'roll')}
     p.roll=button('',()=>change(p,'roll'),'roll')
-    const close=button('',()=>change(p,'close'),'close')
-    hint(close,labels.close)
-    header.append(el('div','ribs'),name,el('div','ribs'),p.roll,close)
+    p.close=button('',()=>change(p,'close'),'close')
+    hint(p.close,labels.close)
+    header.append(el('div','ribs'),name,el('div','ribs'),p.roll,p.close)
     p.node.prepend(header);p.node.setAttribute('aria-label',p.label)
     p.node.tabIndex=-1
     p.node.addEventListener('pointerdown',()=>{active=p.id;focus(p)},true)
