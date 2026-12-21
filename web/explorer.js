@@ -2,12 +2,12 @@ import {$,el,t,button,notify} from './ui.js?desk=3'
 import {MultiSelect,shiftOrder} from './selection.js'
 import {wav} from './bank.js'
 
-export function explorer(demo,player,incoming,decode){
+export function explorer(demo,player,incoming,decode,showFile){
   const list=$('files'),tree=$('folders'),divider=$('split'),view=$('browser')
   const kit=demo.slots.filter(Boolean).map(s=>new File([wav(s)],s.name+'.wav',{type:'audio/wav'}))
   const demoName=t('Demo kit','Zestaw demo')
   const isLibrary=f=>/\.vlcspllib$/i.test(f.name)
-  const supported=f=>isLibrary(f)||f.type.startsWith('audio/')||/\.(wav|mp3|ogg|flac|m4a|aif|aiff|aac|opus|webm)$/i.test(f.name)
+  const supported=f=>$('filePicker').accept.split(',').some(ext=>f.name.toLowerCase().endsWith(ext))
   const local=t('Local files','Pliki lokalne')
   let folders=new Map(),current='',files=kit
   const histories=new WeakMap()
@@ -69,7 +69,7 @@ export function explorer(demo,player,incoming,decode){
     const token=player.request
     try{
       const data=await decode(file)
-      if(token===player.request&&file===files[marks.current])player.preview(data,0,false,true)
+      if(token===player.request&&file===files[marks.current])showFile(file,data)
     }catch{if(token===player.request)notify(t('Cannot preview this audio file','Nie można odtworzyć tego pliku'))}
   }
   function show(path){
@@ -81,14 +81,14 @@ export function explorer(demo,player,incoming,decode){
     const dirs=[]
     for(const dir of ['',...Array.from(folders.keys()).sort((a,b)=>a.localeCompare(b))]){
       const parts=dir.split('/')
-      const b=button('',()=>{show(dir);list.focus({preventScroll:true})},dir===path?'selected':'')
+      const b=button('',()=>{visit(dir);list.focus({preventScroll:true})},dir===path?'selected':'')
       b.append(el('span','ellipsis',(dir===path?'▾  ':'▸  ')+(dir?parts.at(-1):demoName)))
       b.style.paddingLeft=(5+Math.min(5,parts.length-1)*10)+'px'
       b.title=dir||demoName;dirs.push(b)
     }
     const y=tree.scrollTop
     tree.replaceChildren(...dirs);tree.scrollTop=y
-    files=path?folders.get(path):kit
+    files=path?(folders.get(path)||[]):kit
     showFiles()
   }
   function showFiles(){
@@ -111,7 +111,7 @@ export function explorer(demo,player,incoming,decode){
   function load(files){
     const valid=files.filter(supported)
     if(!valid.length)return notify(t('No supported files','Brak obsługiwanych plików'))
-    folders=new Map()
+    generation++;handles.clear();folders=new Map()
     for(const f of valid){
       const parts=f.webkitRelativePath?f.webkitRelativePath.split('/').slice(0,-1):[local]
       let dir=''
@@ -121,12 +121,63 @@ export function explorer(demo,player,incoming,decode){
       }
       folders.get(dir).push(f)
     }
-    for(const fs of folders.values())fs.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}))
+    for(const fs of folders.values())fs.sort((a,b)=>compare(a.name,b.name))
     show([...folders.keys()].find(k=>folders.get(k).length))
     list.focus({preventScroll:true})
   }
-  $('directory').onclick=()=>$('dirPicker').click()
-  $('upDir').onclick=()=>show(current.slice(0,current.lastIndexOf('/')))
+  // Ask the browser for read-only access. Enumerate just the directory the user opens.
+  // getFile() supplies metadata. decodeFile() reads bytes only for preview or import.
+  const handles=new Map()
+  let generation=0
+  const compare=new Intl.Collator(undefined,{numeric:true}).compare
+  async function visit(path){
+    const handle=handles.get(path)
+    const ticket=++generation
+    if(!handle||folders.get(path))return show(path)
+    const next=[],subfolders=[],batch=[]
+    const collect=async()=>{
+      const group=await Promise.all(batch.splice(0).map(h=>h.getFile()))
+      next.push(...group)
+    }
+    $('folderPath').textContent=path+' …'
+    try{
+      for await(const entry of handle.values()){
+        if(ticket!==generation)return
+        if(entry.kind==='directory')subfolders.push(entry)
+        else if(supported(entry))batch.push(entry)
+        if(batch.length===24)await collect()
+      }
+      await collect()
+      if(ticket!==generation)return
+      for(const h of subfolders){
+        const child=path+'/'+h.name
+        handles.set(child,h)
+        folders.set(child,null)
+      }
+      folders.set(path,next.sort((a,b)=>compare(a.name,b.name)))
+      show(path)
+    }catch{
+      if(ticket!==generation)return
+      $('folderPath').textContent=current||demoName
+      notify(t('Cannot read this folder. Select it again or use Files.','Nie można odczytać folderu. Wybierz go ponownie lub użyj przycisku Pliki.'))
+    }
+  }
+  $('directory').onclick=async()=>{
+    if(!window.showDirectoryPicker){
+      $('dirPicker').click()
+      return
+    }
+    try{
+      const handle=await window.showDirectoryPicker({mode:'read'})
+      handles.clear();folders=new Map([[handle.name,null]])
+      handles.set(handle.name,handle)
+      await visit(handle.name)
+    }catch(e){
+      if(e.name!=='AbortError')notify(t('Folder access unavailable. Choose individual files.','Brak dostępu do folderu. Wybierz pojedyncze pliki.'))
+    }
+  }
+  $('directory').title=t('Read local files. Audio stays on this device.','Odczyt lokalny. Nagrania pozostają na komputerze.')
+  $('upDir').onclick=()=>visit(current.slice(0,current.lastIndexOf('/')))
   $('browse').onclick=()=>$('filePicker').click()
   for(const id of ['dirPicker','filePicker'])$(id).onchange=e=>{load([...e.target.files]);e.target.value=''}
   $('addFile').onclick=()=>add()

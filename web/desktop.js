@@ -1,7 +1,7 @@
 import {$,el,t,hint,button} from './ui.js?desk=3'
 
 const barHeight=30, tolerance=11
-const minima={deck:[338,186],library:[300,170],explorer:[245,180],sequence:[380,305],waveform:[300,156],editor:[360,213]}
+const minima={deck:[338,186],library:[300,170],explorer:[245,180],sequence:[380,305],waveform:[300,188],editor:[360,213]}
 const labels={
   collapse:t('Roll up','Zwiń do paska'),expand:t('Restore','Rozwiń'),close:t('Close','Zamknij'),
   view:t('View','Widok'),reset:t('Reset layout','Przywróć układ domyślny')
@@ -213,6 +213,10 @@ function showMenu(target){
   if(anchor===target)return hideMenu()
   hideMenu()
   anchor=target;menu.hidden=false;anchor.setAttribute('aria-expanded','true')
+  $('readCommand').firstChild.textContent=$('midi').textContent.trim()
+  $('readCommand').lastChild.textContent=$('midi').dataset.busy?'Esc':'Ctrl+D'
+  $('disconnect').hidden=!$('connectState').classList.contains('connected')||!!$('midi').dataset.busy
+  for(const id of ['openCommand','saveCommand','bankCommand'])$(id).disabled=!!$('midi').dataset.busy
   const box=anchor.getBoundingClientRect()
   menu.style.left=clamp(box.left,0,innerWidth-menu.offsetWidth)+'px'
   menu.style.top=clamp(box.bottom+menu.offsetHeight<=innerHeight?box.bottom:box.top-menu.offsetHeight,0,innerHeight-menu.offsetHeight)+'px'
@@ -247,6 +251,12 @@ function appearance(redraw){
 export function desktop(guide,redraw){
   let active='deck'
   const shortcuts={F2:'library',F4:'sequence',F6:'waveform',F7:'explorer',F8:'editor'}
+  area.addEventListener('reveal',e=>{
+    const pane=panes.find(p=>p.id===e.detail)
+    if(!pane)return
+    if(pane.box.hidden||pane.box.rolled)change(pane,'show')
+    if(pane.id==='deck')focus(pane)
+  })
   function reveal(id){
     const p=panes.find(n=>n.id===id)
     change(p,'show')
@@ -258,6 +268,17 @@ export function desktop(guide,redraw){
   hint(dropdown,labels.view)
   dropdown.setAttribute('aria-expanded','false')
   $('view').onclick=()=>showMenu($('view'))
+  for(const [id,title,key] of [
+    ['midi',t('Read library','Pobierz bibliotekę'),'Ctrl+D'],
+    ['open',t('Open library…','Otwórz bibliotekę…'),'Ctrl+O'],
+    ['save',t('Save library','Zapisz bibliotekę'),'Ctrl+S']
+  ]){
+    const item=menuItem(title,()=>$(id).click())
+    item.id=id==='midi'?'readCommand':id+'Command'
+    item.append(el('span','shortcut',key))
+  }
+  menuItem(t('Disconnect MIDI','Rozłącz MIDI'),()=>$('midi').dispatchEvent(new Event('disconnect'))).id='disconnect'
+  menu.append(el('hr'))
   for(const p of panes){
     const header=el('div','titlebar')
     const name=el('h2','',p.label)
@@ -301,9 +322,12 @@ export function desktop(guide,redraw){
   menuItem(labels.reset,()=>layout(true)).id='resetLayout'
   appearance(redraw)
   menu.append(el('hr'))
-  for(const [id,caption] of [['switchBank',t('Library…','Biblioteka…')],['midi',t('MIDI connection…','Połączenie MIDI…')],['help',t('Help','Pomoc')]]){
-    menuItem(caption,()=>$(id).click())
-  }
+  const session=menuItem(t('Remember session','Zapamiętaj sesję'),()=>{})
+  session.id='sessionCommand'
+  session.setAttribute('role','menuitemcheckbox')
+  session.addEventListener('click',hideMenu)
+  menuItem(t('New / demo library…','Nowa biblioteka / demo…'),()=>$('switchBank').click()).id='bankCommand'
+  menuItem(t('Help','Pomoc'),()=>$('help').click())
   window.addEventListener('pointerdown',e=>{if(!menu.contains(e.target)&&!anchor?.contains(e.target))hideMenu()},true)
   window.addEventListener('keydown',e=>{
     if(!$('dialog').open&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey&&(e.key==='F1'||shortcuts[e.key])){

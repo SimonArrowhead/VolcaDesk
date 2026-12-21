@@ -72,7 +72,7 @@ export class Player {
   }
   trigger(s, when, offset = 0, track = -1, step = -1, repeat = false) {
     if (!s?.pcm.length) return
-    const c = this.ready()
+    const c = this.offline || this.ready()
     let speed = ratio(s), level = s.level/65535, pan = 0, start=0, end=s.pcm.length/rate
     let reverse=false, loop=repeat, attack=0, decay=0
     if(track !== -1) {
@@ -128,6 +128,26 @@ export class Player {
     if(loop) audio.start(when,begin+offset*(end-start))
     else audio.start(when,begin+offset*(end-start),(end-start)*(1-offset))
     return audio
+  }
+  // Play a short grain between consecutive pointer positions. Reverse drags
+  // read backwards, and the sample distance per second sets the pitch.
+  scrub(s,from,to,seconds){
+    if(!s||from===to||!s.level)return
+    const c=this.ready(), length=Math.max(2,Math.round(c.sampleRate*Math.min(.075,Math.max(.018,seconds))))
+    const buffer=c.createBuffer(1,length,c.sampleRate), out=buffer.getChannelData(0)
+    const speed=(to-from)*s.pcm.length/(c.sampleRate*Math.max(.004,seconds))
+    for(let i=0;i<length;i++){
+      const pos=from*s.pcm.length+i*speed
+      if(pos<0||pos>=s.pcm.length)break
+      const n=Math.floor(pos),a=s.pcm[n],b=s.pcm[n+1]??a
+      const envelope=Math.min(1,i/100,(length-i-1)/100)
+      out[i]=(a+(b-a)*(pos-n))/32768*envelope*s.level/65535
+    }
+    const voice=c.createBufferSource()
+    voice.buffer=buffer;voice.connect(this.master)
+    this.sources.add(voice)
+    voice.onended=()=>{this.sources.delete(voice);voice.disconnect()}
+    voice.start()
   }
   preview(s,offset=0,loop=false,external=false) {
     this.external=external
@@ -190,4 +210,31 @@ export class Player {
     while(this.queue.length>1 && this.queue[1].time<=this.ctx.currentTime) this.queue.shift()
     return this.queue[0]?.step ?? -1
   }
+  cyclePosition(){
+    if(!this.playing)return 0
+    const mask=bits(this.state.bank.patterns[this.state.pattern],8)
+    const active=Array.from({length:16},(_,i)=>i).filter(i=>mask&(1<<i))
+    const event=this.queue[0]
+    if(!event||!active.length)return 0
+    const fraction=Math.min(1,Math.max(0,(this.ctx.currentTime-event.time)*this.state.bpm/15))
+    return (Math.max(0,active.indexOf(event.step))+fraction)/active.length
+  }
+}
+
+// Use the playback engine for both the audible sequence and its one-cycle view.
+export async function renderCycle(state,steps){
+  if(!steps.length)return null
+  const interval=15/state.bpm
+  const mix=new Player(state,()=>{})
+  const c=mix.offline=new OfflineAudioContext(1,Math.round(rate*interval*steps.length),rate)
+  mix.master=c.destination;mix.voices=[]
+  const p=state.bank.patterns[state.pattern]
+  steps.forEach((step,j)=>{
+    for(let i=0;i<10;i++){
+      const k=part(i)
+      if(bits(p,k+2)&(1<<step))mix.trigger(state.bank.slots[p[k]],j*interval,0,i,step)
+    }
+  })
+  const audio=await c.startRendering()
+  return sample('Mix',pcm16(audio.getChannelData(0)))
 }
