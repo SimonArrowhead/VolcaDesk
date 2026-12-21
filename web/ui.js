@@ -108,7 +108,7 @@ export function draw(canvas,pcm) {
   if(!w||!h) return
   canvas.width=w; canvas.height=h
   const c=canvas.getContext('2d')
-  c.fillStyle='#ececed'
+  c.fillStyle=getComputedStyle(canvas).getPropertyValue('--wave').trim()||'#ececed'
   c.fillRect(0,h/2,w,1)
   if(!pcm) return
   const stride=Math.max(1,Math.round(devicePixelRatio))
