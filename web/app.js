@@ -1,10 +1,12 @@
 import {rate, limit, pad, part, bits, setBit, patternName, rename, emptyBank, size, duration, ratio, pcm16, sample, openBank, saveBank, wav} from './bank.js'
-import {kit, Player} from './sound.js'
+import {kit, Player} from './sound.js?desk=2'
 import {Volca} from './midi.js'
-import {$,el,t,pl,icon,button,hint,notify,modal,close,cancelButton,primary,ask,field,toggle,slider,draw} from './ui.js'
+import {$,el,t,pl,icon,button,hint,notify,modal,close,cancelButton,primary,ask,field,toggle,slider,draw} from './ui.js?desk=2'
+import {desktop} from './desktop.js'
+import {explorer} from './explorer.js'
 
 const demoName=t('Demo library','Biblioteka demo')
-const state={bank:kit(),pattern:0,slot:0,bpm:120,loop:false,name:demoName,source:'demo'}
+const state={bank:kit(),pattern:0,slot:0,bpm:120,loop:false,name:demoName,source:'demo',track:0,patternMode:false}
 const player=new Player(state, displayTransport)
 const history=[]
 let current=0, saved=0, revision=0, device=null, stepNow=-1, painting=null
@@ -13,7 +15,6 @@ const sequence=()=>state.bank.patterns[state.pattern]
 const dirty=()=>current!==saved
 const caption=s=>s?(s.name||t('Untitled','Bez nazwy')):t('Empty','Pusty')
 const cleanName=s=>s.replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').trim().slice(0,100)||'VolcaDesk'
-const rateText=s=>(duration(s)<10?duration(s).toFixed(2):duration(s).toFixed(1))+'s'
 const midiErrors={
   noDevice:t('No volca sample MIDI pair found. Check the USB cable and close other MIDI apps.','Brak pary portów MIDI volca sample. Sprawdź USB i zamknij inne aplikacje MIDI.'),
   multiple:t('Connect just one volca sample 2.','Podłącz tylko jedną volca sample 2.'),
@@ -34,6 +35,7 @@ function problem(e,context='') {
 function renderHeader() {
   $('bankName').textContent=state.name+(dirty()?' *':'')
   $('bankName').title=state.name
+  $('switchBank').classList.toggle('dirty',dirty())
   $('undo').disabled=!history.length
   const n=size(state.bank)
   $('count').textContent=state.bank.slots.filter(Boolean).length+' / 200'
@@ -62,7 +64,7 @@ function reload(bank,name,source) {
   player.stop()
   history.length=0
   state.bank=bank;state.name=name;state.source=source
-  state.pattern=0
+  state.pattern=0;state.track=0;state.patternMode=false
   state.slot=Math.max(0,bank.slots.findIndex(Boolean))
   $('empty').checked=!size(bank)
   $('find').value=''
@@ -77,30 +79,105 @@ function beforeReplacing(fn) {
     t('Replace','Zastąp'),fn)
 }
 function selectSlot(index,play=false,scroll=false) {
+  if(play)setMode(false)
   player.endPreview()
   state.slot=index
   if(scroll) $('find').value=''
   renderList(scroll); renderSound()
   if(play && sound())player.preview(sound(),0,state.loop)
 }
-const miniCache=new WeakMap()
-function drawRows() {
-  for(const canvas of $('sampleList').querySelectorAll('canvas')) {
-    const i=+canvas.dataset.i, s=state.bank.slots[i]
-    if(!s)continue
-    let peaks=miniCache.get(s.pcm)
-    if(!peaks){
-      const samples=s.pcm
-      peaks=new Int16Array(160)
-      for(let j=0;j<samples.length;j++){
-        const idx=Math.floor(j*160/samples.length)
-        peaks[idx]=Math.max(peaks[idx],Math.min(32767,Math.abs(samples[j])))
-      }
-      miniCache.set(samples,peaks)
-    }
-    draw(canvas,peaks,true,state.slot===i)
-  }
+const displayMasks=[63,6,91,79,102,109,125,7,127,111]
+const leds=Array.from({length:48},()=>el('span'))
+$('progress').replaceChildren(...leds)
+let progress=-1
+function displayPosition(value){
+  const n=Math.floor(value*leds.length)
+  if(n===progress)return
+  progress=n;leds.forEach((s,i)=>s.classList.toggle('used',i<n))
 }
+function displayDeck(){
+  const pat=state.patternMode
+  const digits=pat?' '+pad(state.pattern+1,2):pad(state.slot)
+  if($('digits').dataset.value!==digits){
+    $('digits').dataset.value=digits
+    $('digits').setAttribute('aria-label',digits.trim())
+    $('digits').replaceChildren(...[...digits].map(d=>{
+      const n=el('span','digit'),mask=d===' '?0:displayMasks[+d]
+      for(let j=0;j<7;j++)n.append(el('i',mask&(1<<j)?'lit':''))
+      return n
+    }))
+  }
+  $('mode').textContent=pat?'PATTERN':'SAMPLE'
+  $('playingName').textContent=pat?(patternName(sequence())||'—'):caption(sound())
+  $('playingState').textContent=(pat?player.playing:player.previewVoice)?'▶ PLAY':'STOP'
+  const steps=bits(sequence(),8).toString(2).replaceAll('0','').length
+  $('playingTime').textContent=pat?t('Cycle ','Cykl ')+(steps*15/state.bpm).toFixed(3)+' s':sound()?duration(sound()).toFixed(3)+' s':'—'
+  $('patternMode').setAttribute('aria-pressed',pat)
+  $('sampleMode').setAttribute('aria-pressed',!pat)
+  $('preview').disabled=pat?!bits(sequence(),8):!sound()
+  $('preview').classList.toggle('on',pat?player.playing:!!player.previewVoice)
+  $('repeat').disabled=pat
+  $('repeat').classList.toggle('on',pat||state.loop)
+  $('repeat').setAttribute('aria-pressed',pat||state.loop)
+  $('repeat').textContent=pat?t('Ptn loop','Pętla PTN'):t('Loop','Pętla')
+}
+function setMode(pat){
+  if(state.patternMode!==pat)player.stop()
+  state.patternMode=pat;displayDeck()
+}
+function choosePattern(index){
+  const play=player.playing
+  player.stop();state.patternMode=true
+  state.pattern=(index+16)%16;renderGrid()
+  if(play)togglePlay()
+}
+function chooseTrack(i){
+  state.track=i
+  grid.querySelectorAll('[data-row]').forEach(n=>n.classList.toggle('chosen',+n.dataset.row===i))
+  const slot=sequence()[part(i)]
+  if(state.bank.slots[slot])selectSlot(slot,false,true)
+  renderEditor()
+}
+function renderEditor(){
+  const p=sequence(),k=part(state.track)
+  $('trackTabs').replaceChildren(...Array.from({length:10},(_,i)=>{
+    const b=button(pad(i+1,2),()=>chooseTrack(i))
+    b.setAttribute('aria-pressed',i===state.track)
+    return b
+  }))
+  const options=state.bank.slots.map((s,i)=>new Option('SLOT '+pad(i)+'   '+caption(s),i))
+  $('slotChoice').replaceChildren(...options);$('slotChoice').value=p[k]
+  $('slotChoice').onchange=e=>{
+    const index=+e.target.value
+    changePattern(d=>{d[k]=index})
+    if(state.bank.slots[index])selectSlot(index,false,true)
+  }
+  $('editorSteps').replaceChildren(...Array.from({length:16},(_,i)=>{
+    const b=button(pad(i+1,2),()=>toggleBit(k+2,i),'editorPad')
+    b.dataset.step=i;b.dataset.track=state.track
+    b.oncontextmenu=e=>{e.preventDefault();toggleBit(8,i)}
+    hint(b,t('Click for a hit. Right-click for active step.','Klik zmienia uderzenie. Prawy klik zmienia aktywny krok.'))
+    return b
+  }))
+  const controls=[[t('Volume','Głośność'),0],[t('Pan','Panorama'),64],[t('Speed','Prędkość'),0]]
+  $('params').replaceChildren(...controls.map(([label,offset],j)=>{
+    const pos=k+10+j
+    const a=slider(label,-offset,127-offset,(p[pos]&127)-offset)
+    const fill=()=>a.r.style.setProperty('--fill',100*(a.value()+offset)/127+'%')
+    fill();a.r.addEventListener('input',fill)
+    a.r.onchange=()=>changePattern(d=>{d[pos]=(d[pos]&128)|(a.value()+offset)})
+    return a.label
+  }))
+  const flags=[['Mute',16],['Loop',2],['Reverse',8],['Motion',1]]
+  $('flags').replaceChildren(...flags.map(([name,flag])=>{
+    const b=button(name,()=>changePattern(d=>{d[k+9]^=flag}))
+    b.setAttribute('aria-pressed',!!(p[k+9]&flag)!==(flag===16))
+    return b
+  }))
+  paintView()
+}
+function toggleBit(at,i){changePattern(p=>setBit(p,at,i,!(bits(p,at)&(1<<i))))}
+
 function renderList(scroll=false) {
   const q=$('find').value.toLowerCase().trim(), rows=[]
   let selected
@@ -113,11 +190,9 @@ function renderList(scroll=false) {
     row.setAttribute('role','option')
     row.setAttribute('aria-selected',state.slot===i)
     row.title=pad(i)+'  '+label
-    const num=el('span','rowNumber')
-    num.append(el('span',null,pad(i)),icon(s?'play':'plus'))
-    const mini=el('canvas')
-    mini.dataset.i=i
-    row.append(num,el('span','ellipsis',label),mini,el('span','seconds',s?rateText(s):'—'))
+    row.append(el('span','rowNumber',pad(i)),el('span','ellipsis',label),
+      el('span','seconds',s?duration(s).toFixed(3)+' s':''),
+      el('span','size',s?(s.pcm.byteLength/1e6).toFixed(3)+' MB':''))
     if(!s) row.classList.add('empty')
     if(state.slot===i) {selected=row;row.classList.add('selected')}
     row.draggable=!!s
@@ -133,13 +208,14 @@ function renderList(scroll=false) {
     if(selected.offsetTop<list.scrollTop) list.scrollTop=selected.offsetTop
     else if(selected.offsetTop+selected.offsetHeight>list.scrollTop+list.clientHeight) list.scrollTop=selected.offsetTop+selected.offsetHeight-list.clientHeight
   }
-  drawRows()
 }
 function renderSound() {
   const s=sound()
   $('slot').textContent=pad(state.slot)
   $('soundName').textContent=caption(s)
-  $('sampleInfo').textContent=s?'31.25 kHz   ·   16 bit   ·   '+duration(s).toFixed(3)+' s':''
+  $('sampleInfo').textContent=s?'PCM   31 250 Hz    ·    '+(s.pcm.byteLength/1e6).toFixed(3)+' MB':''
+  $('sampleTime').textContent=s?duration(s).toFixed(3)+' s':'—'
+  $('sampleLevel').textContent=s?t('Speed  ','Prędkość  ')+ratio(s).toFixed(2)+'×    •    '+t('Level  ','Poziom  ')+Math.round(s.level/655.35)+'%':''
   $('timeAxis').replaceChildren(...Array.from({length:9},(_,i)=>el('span',null,s?(duration(s)*i/8).toFixed(duration(s)<1?3:2)+'s':'—')))
   $('preview').disabled=$('wav').disabled=!s
   $('editSample').querySelector('span').textContent=s?t('Edit','Edytuj'):t('Add','Dodaj')
@@ -147,11 +223,9 @@ function renderSound() {
   displayTransport()
 }
 function displayTransport() {
-  $('preview').classList.toggle('on',!!player.previewVoice)
+  displayDeck()
   $('run').classList.toggle('on',player.playing)
   $('run').replaceChildren(icon(player.playing?'stop':'play'),el('span',null,player.playing?t('Stop pattern','Zatrzymaj'):t('Play pattern','Graj pattern')))
-  $('repeat').classList.toggle('on',state.loop)
-  $('repeat').setAttribute('aria-pressed',state.loop)
   $('run').disabled=!bits(sequence(),8)
 }
 function animate() {
@@ -163,7 +237,9 @@ function animate() {
     stepNow=step
   }
   const pos=player.previewVoice ? Math.max(0,player.ctx.currentTime-player.previewStart)/player.previewDuration%1 : 0
-  $('cursor').style.left=pos*100+'%'
+  const point=player.external?0:pos
+  $('cursor').style.left=point*100+'%'
+  displayPosition(state.patternMode?(step+1)/16:point)
   requestAnimationFrame(animate)
 }
 function changePattern(fn) {
@@ -177,14 +253,25 @@ function renderGrid(){
   const p=sequence(), options=state.bank.patterns.map((pattern,i)=>new Option(pad(i+1,2)+'  '+(patternName(pattern)||t('Pattern','Pattern')+' '+pad(i+1,2)),i))
   $('pattern').replaceChildren(...options)
   $('pattern').value=state.pattern
+  const patternList=$('patterns'),offset=patternList.scrollTop
+  patternList.replaceChildren(...state.bank.patterns.map((pattern,i)=>{
+    const name=patternName(pattern)
+    const b=button('',()=>choosePattern(i),'patternName'+(i===state.pattern?' selected':'')+(name?'':' empty'))
+    b.append(el('b','',pad(i+1,2)),el('span','ellipsis',name||'—'))
+    b.title=options[i].text
+    b.oncontextmenu=e=>{e.preventDefault();choosePattern(i);patternOptions()}
+    return b
+  }))
+  patternList.scrollTop=offset
   const frag=document.createDocumentFragment()
   for(let i=-1;i<10;i++) {
     const pos=part(i), index=p[pos], s=state.bank.slots[index]
-    if(i<0) frag.append(el('div','gridHeader',t('Track','Track')))
+    if(i<0) frag.append(el('div','gridHeader',t('Slot  Sample','Slot  Sampel')))
     else {
       const row=el('div','track'+(p[pos+9]&16?'':' muted'))
-      const name=button('',()=>editTrack(i),'trackName')
-      name.append(el('span','trackNo',pad(i+1,2)),el('span','ellipsis',s?caption(s):'— '+pad(index)))
+      row.dataset.row=i;row.classList.toggle('alt',i%2===1);row.classList.toggle('chosen',i===state.track)
+      const name=button('',()=>{chooseTrack(i);editTrack(i)},'trackName')
+      name.append(el('span','trackNo',pad(index)),el('span','ellipsis',s?caption(s):'—'))
       hint(name,t('Edit track ','Edytuj track ')+(i+1)+' · '+pad(index)+' '+caption(s))
       const mute=button('',()=>changePattern(d=>{d[pos+9]^=16}),'mute')
       mute.append(icon(p[pos+9]&16?'speaker':'muted'))
@@ -194,6 +281,7 @@ function renderGrid(){
     }
     for(let g=0;g<4;g++) {
       const group=el('div','group')
+      group.dataset.row=i;group.classList.toggle('alt',i%2===1);group.classList.toggle('chosen',i===state.track)
       for(let j=0;j<4;j++) {
         const step=g*4+j
         const b=el('button',i===-1?'stepNo':'pad')
@@ -211,12 +299,12 @@ function renderGrid(){
   }
   $('grid').replaceChildren(frag)
   stepNow=-2
-  paintView()
+  renderEditor()
   displayTransport()
 }
 function paintView(){
   const p=sequence()
-  for(const b of $('grid').querySelectorAll('[data-step]')){
+  for(const b of document.querySelectorAll('#grid [data-step], #editorSteps [data-step]')){
     const i=+b.dataset.track, step=+b.dataset.step
     const active=!!(bits(p,8)&(1<<step)), hit=i>=0&&!!(bits(p,part(i)+2)&(1<<step))
     b.classList.toggle('skip',!active)
@@ -250,6 +338,7 @@ grid.onpointerdown=e=>{
   if(e.pointerType==='touch' && innerWidth<=780)return
   e.preventDefault()
   const step=+b.dataset.step, row=+b.dataset.track, p=sequence()
+  if(row>=0&&row!==state.track)chooseTrack(row)
   const at=row<0||e.button===2?8:part(row)+2
   painting={p,old:p.slice(),i:state.pattern,at,on:!(bits(p,at)&(1<<step)),last:step,id:e.pointerId}
   setBit(p,at,step,painting.on)
@@ -275,7 +364,7 @@ grid.ondrop=e=>{
   const target=e.target.closest('[data-track],.track')
   if(!target||!data||!state.bank.slots[+data])return
   const i=target.matches('.track')?[...grid.querySelectorAll('.track')].indexOf(target):+target.dataset.track
-  if(i>=0) changePattern(p=>p[part(i)]=+data)
+  if(i>=0){changePattern(p=>p[part(i)]=+data);chooseTrack(i)}
 }
 function editTrack(i){
   const k=part(i),p=sequence(),slots=el('select')
@@ -295,7 +384,7 @@ function editTrack(i){
         ;[level.value(),pan.value()+64,speed.value()].forEach((value,j)=>p[k+10+j]=(p[k+10+j]&128)|value)
       })
       close()
-      selectSlot(+slots.value,false,true)
+      if(state.bank.slots[+slots.value])selectSlot(+slots.value,false,true)
     })])
 }
 function patternOptions(){
@@ -372,11 +461,23 @@ async function loadFile(file){
     close()
   }catch(e){problem(e,t('Invalid or unsupported library.','Nieprawidłowa lub nieobsługiwana biblioteka.'))}
 }
-async function importFiles(files) {
+async function decodeFile(f,check=()=>{}){
+  if(f.size>64*1024*1024)throw Error('64 MB')
+  const audio=await player.ready().decodeAudioData(await f.arrayBuffer())
+  const length=Math.max(1,Math.round(audio.duration*rate))
+  if(length*2>32*1024*1024)throw Error('32 MB PCM')
+  check(length)
+  const offline=new OfflineAudioContext(1,length,rate)
+  const source=offline.createBufferSource()
+  source.buffer=audio;source.connect(offline.destination);source.start()
+  const mono=await offline.startRendering()
+  return sample(f.name.replace(/\.[^.]+$/,'').replace(/[^\x20-\x7e]/g,'?').slice(0,24),pcm16(mono.getChannelData(0)))
+}
+async function importFiles(files,start=state.slot) {
   const empty=state.bank.slots.map((s,i)=>s?-1:i).filter(i=>i>=0)
   if(files.length>empty.length){notify(t('Not enough empty slots','Za mało pustych slotów'));return}
   if(!files.length)return
-  const pos=empty.indexOf(state.slot)
+  const pos=empty.findIndex(i=>i>=start)
   if(pos>0)empty.push(...empty.splice(0,pos))
   const imported=[]
   let total=size(state.bank)
@@ -388,22 +489,20 @@ async function importFiles(files) {
   try {
     for(const f of files){
       msg.textContent=f.name
-      if(f.size>64*1024*1024)throw Error('64 MB')
-      const audio=await player.ready().decodeAudioData(await f.arrayBuffer())
-      const length=Math.max(1,Math.round(audio.duration*rate))
-      total+=length*2
-      if(total>32*1024*1024)throw Error('32 MB PCM')
+      const data=await decodeFile(f,length=>{
+        total+=length*2
+        if(total>32*1024*1024)throw Error('32 MB PCM')
+      })
       if(cancelled)return
-      const offline=new OfflineAudioContext(1,length,rate)
-      const source=offline.createBufferSource()
-      source.buffer=audio;source.connect(offline.destination);source.start()
-      const mono=await offline.startRendering()
-      if(cancelled)return
-      imported.push(sample(f.name.replace(/\.[^.]+$/,'').replace(/[^\x20-\x7e]/g,'?').slice(0,24),pcm16(mono.getChannelData(0))))
+      imported.push(data)
     }
     imported.forEach((s,j)=>state.bank.slots[empty[j]]=s)
-    remember(()=>imported.forEach((_,j)=>state.bank.slots[empty[j]]=null))
-    state.slot=empty[0];$('find').value=''
+    const previous=state.slot
+    remember(()=>{
+      imported.forEach((_,j)=>state.bank.slots[empty[j]]=null)
+      state.slot=previous
+    })
+    state.patternMode=false;state.slot=empty[0];$('find').value=''
     close();renderAll(true)
     if(total>limit)notify($('memory').title)
   } catch(e) {if(!cancelled)problem(e,t('Could not decode or fit audio. No files imported.','Nie udało się dodać nagrań. Biblioteka pozostała bez zmian.'))}
@@ -486,6 +585,7 @@ function help() {
   const full=el('a',null,t('Download VolcaDesk for Windows ↗','Pobierz VolcaDesk na Windows ↗'))
   full.href='https://github.com/SimonArrowhead/VolcaDesk/releases';full.target='_blank';full.rel='noopener noreferrer'
   modal('VolcaDesk Web · Beta',[
+    t('Drag a title to move a window. Shift moves attached windows, Alt lets you detach an edge. Double-click the title to roll up. View restores windows and resets the layout. Use Explorer to audition files in a folder you choose. Drag them to the library to import into free slots.','Przeciągnij tytuł, żeby przenieść okno. Shift przesuwa grupę, Alt odłącza krawędź. Dwuklik w tytuł zwija okno. Menu Widok przywraca okna i układ. W Eksploratorze wybierz folder i kliknij plik, aby go odsłuchać. Przeciągnij nagranie do Biblioteki, żeby dodać je do wolnego slotu.'),
     t('Press Space to start or stop the pattern. Click a sample to hear it. Drag a sound onto a track, or click a track name to assign it. Drag over pads to paint. Right-click a pad or tap its step number to skip the entire step. Ctrl+Z undoes an edit.','Spacja włącza lub zatrzymuje pattern. Kliknij sampel, żeby go usłyszeć. Przeciągnij go na track lub kliknij nazwę tracku. Przeciągnij po polach, żeby dodać uderzenia. Prawy klik lub stuknięcie numeru kroku pomija cały krok. Ctrl+Z cofa zmianę.'),
     t('Use Open for .vlcspllib files. Import adds audio to empty slots. WAV exports the trimmed source at 31,250 Hz. Save library keeps the level and speed settings. The mix and tempo are previews.','Otwórz plik .vlcspllib lub dodaj audio do wolnych slotów. WAV eksportuje przycięte nagranie przy 31 250 Hz. Zapis biblioteki zachowuje poziom i prędkość. Miks i tempo służą do odsłuchu.'),
     t('Connect MIDI uses Web MIDI with SysEx in Chrome or Edge. USB transfers are read-only here. To send changes to the Volca, save a copy and open it in the Windows app. All audio stays in this tab until you save it.','Połączenie wymaga Web MIDI z SysEx w Chrome lub Edge. USB służy tu do odczytu. Aby wysłać zmiany do Volki, zapisz kopię i otwórz ją w aplikacji Windows. Przed zamknięciem karty zapisz zmiany.'),
@@ -495,6 +595,7 @@ function help() {
 function tempo(n) {
   state.bpm=Math.max(40,Math.min(240,Math.round(n)))
   $('bpm').value=state.bpm
+  displayDeck()
   $('knob').style.transform='rotate('+((state.bpm-140)*1.4)+'deg)'
   $('knob').setAttribute('aria-valuenow',state.bpm)
 }
@@ -511,16 +612,19 @@ $('knob').onkeydown=e=>{if(e.key.startsWith('Arrow')){e.preventDefault();tempo(s
 $('bpm').onchange=()=>tempo(+$('bpm').value||120)
 $('vol').oninput=e=>{player.setVolume(e.target.value/100);$('volRead').textContent=e.target.value+'%'}
 function advance(delta){
+  if(state.patternMode)return choosePattern(state.pattern+delta)
   let j=state.slot
   for(let n=0;n<200;n++) {
     j=(j+200+delta)%200
     if(state.bank.slots[j])return selectSlot(j,true,true)
   }
 }
-function togglePlay(){if(bits(sequence(),8))player.play()}
+function togglePlay(){state.patternMode=true;if(bits(sequence(),8))player.play()}
 const controls={
   open:()=>$('libraryFile').click(),save,midi:connect,help,switchBank:switchLibrary,import:()=>$('samplesFile').click(),
-  preview:()=>player.preview(sound(),0,state.loop),stop:()=>player.stop(),next:()=>advance(1),prev:()=>advance(-1),
+  sampleMode:()=>setMode(false),patternMode:()=>setMode(true),
+  prevPattern:()=>choosePattern(state.pattern-1),nextPattern:()=>choosePattern(state.pattern+1),
+  preview:()=>state.patternMode?togglePlay():player.preview(sound(),0,state.loop),stop:()=>player.stop(),next:()=>advance(1),prev:()=>advance(-1),
   repeat:()=>{state.loop=!state.loop;if(player.previewVoice)player.preview(sound(),0,state.loop);displayTransport()},
   editSample,wav:()=>download(wav(sound()),cleanName(caption(sound()))+'.wav'),run:togglePlay,patternOptions,undo,
   clear:()=>ask(t('Clear hits?','Usunąć uderzenia?'),t('Clear all 10 tracks in this pattern. Sample assignments and track settings stay in place.','Usuniesz uderzenia ze wszystkich 10 tracków bieżącego patternu. Przypisania i ustawienia pozostaną bez zmian.'),t('Clear','Wyczyść'),()=>changePattern(p=>{
@@ -530,35 +634,33 @@ const controls={
 }
 for(const [id,action] of Object.entries(controls))$(id).onclick=action
 for(const [id,title] of Object.entries({
-  prev:t('Previous sample','Poprzedni sampel'),next:t('Next sample','Następny sampel'),preview:t('Play sample','Odtwórz sampel'),
+  prev:t('Previous','Poprzedni'),next:t('Next','Następny'),preview:t('Play','Odtwórz'),
   stop:'Stop',repeat:t('Loop sample','Zapętl sampel'),patternOptions:t('Rename or copy pattern','Zmień nazwę lub kopiuj pattern'),
   knob:t('Drag or scroll to adjust tempo','Przeciągnij lub użyj kółka, aby zmienić tempo'),undo:'Ctrl+Z',
   editSample:t('Edit sample','Edytuj sampel'),wav:t('Export WAV','Eksportuj WAV')
 }))hint($(id),title)
 $('language').querySelector('span').textContent=t('EN','PL')
-$('find').placeholder=t('Search samples…','Szukaj sampli…')
+$('find').placeholder=t('Sample','Sampel')
+$('find').title=t('Search samples','Szukaj sampli')
 $('find').oninput=()=>renderList()
 $('empty').onchange=()=>renderList()
 $('scope').onclick=e=>{
   const r=$('scope').getBoundingClientRect()
+  setMode(false)
   if(sound())player.preview(sound(),Math.min(.999,Math.max(0,(e.clientX-r.left)/r.width)),state.loop)
 }
-$('pattern').onchange=e=>{
-  const was=player.playing
-  player.stop();state.pattern=+e.target.value;renderGrid()
-  if(was)togglePlay()
-}
-function incoming(files){
+$('pattern').onchange=e=>choosePattern(+e.target.value)
+function incoming(files,slot){
   if(!files.length)return
   if(files.some(f=>/\.vlcspllib$/i.test(f.name))) {
     if(files.length===1)beforeReplacing(()=>loadFile(files[0]))
     else notify(t('Open one library at a time','Otwórz jedną bibliotekę naraz'))
-  } else importFiles(files)
+  } else importFiles(files,slot)
 }
 for(const id of ['samplesFile','libraryFile'])$(id).onchange=e=>{incoming([...e.target.files]);e.target.value=''}
 window.ondragover=e=>{e.preventDefault();if(e.dataTransfer.types.includes('Files')&&!$('dialog').open)$('library').classList.add('dropping')}
 window.ondragleave=e=>{if(!e.relatedTarget)$('library').classList.remove('dropping')}
-window.ondrop=e=>{e.preventDefault();$('library').classList.remove('dropping');if(!$('dialog').open)incoming([...e.dataTransfer.files])}
+window.ondrop=e=>{e.preventDefault();$('library').classList.remove('dropping');if(!$('dialog').open)incoming([...e.dataTransfer.files],e.target.closest('.row')?.dataset.slot)}
 window.addEventListener('keydown',e=>{
   if($('dialog').open||painting||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return
   const key=e.key.toLowerCase()
@@ -571,7 +673,9 @@ window.addEventListener('keydown',e=>{
 })
 window.addEventListener('beforeunload',e=>{if(dirty()||transfer){e.preventDefault();e.returnValue=true}})
 window.addEventListener('pagehide',()=>{player.stop();releaseMidi()})
-new ResizeObserver(()=>{draw($('wave'),sound()?.pcm);drawRows()}).observe($('scope'))
+desktop()
+explorer(state.bank,player,incoming,decodeFile)
+new ResizeObserver(()=>draw($('wave'),sound()?.pcm)).observe($('scope'))
 tempo(state.bpm)
 renderAll()
 animate()

@@ -103,22 +103,21 @@ export function slider(caption,min,max,value,format=String) {
   label.append(out)
   return {label,r,value:()=>+r.value}
 }
-export function draw(canvas,pcm,mini=false,selected=false) {
+export function draw(canvas,pcm) {
   const w=Math.round(canvas.clientWidth*devicePixelRatio),h=Math.round(canvas.clientHeight*devicePixelRatio)
   if(!w||!h) return
   canvas.width=w; canvas.height=h
   const c=canvas.getContext('2d')
-  c.fillStyle=mini?(selected?'#fff':'#747672'):'#fb5237'
+  c.fillStyle='#ececed'
   c.fillRect(0,h/2,w,1)
   if(!pcm) return
-  const stride=mini ? Math.max(2,Math.round(2*devicePixelRatio)) : Math.max(1,Math.round(devicePixelRatio))
+  const stride=Math.max(1,Math.round(devicePixelRatio))
   for(let x=0;x<w;x+=stride) {
     const start=Math.floor(x/w*pcm.length), end=Math.min(pcm.length,Math.ceil((x+stride)/w*pcm.length))
     let hi=0,lo=0
     for(let i=start;i<end;i++) {hi=Math.max(hi,pcm[i]);lo=Math.min(lo,pcm[i])}
-    if(mini) {hi=Math.max(hi,-lo);lo=-hi}
     const scale=h/65536
-    c.fillRect(x,h/2-hi*scale,mini?stride*.58:stride,Math.max(1,(hi-lo)*scale))
+    c.fillRect(x,h/2-hi*scale,stride,Math.max(1,(hi-lo)*scale))
   }
 }
 document.documentElement.lang=t('en','pl')

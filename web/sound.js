@@ -49,6 +49,7 @@ export function kit() {
 export class Player {
   constructor(state, changed) {
     this.state=state
+    this.request=0
     this.changed=changed
     this.volume=.68
     this.playing=false
@@ -128,7 +129,8 @@ export class Player {
     else audio.start(when,begin+offset*(end-start),(end-start)*(1-offset))
     return audio
   }
-  preview(s,offset=0,loop=false) {
+  preview(s,offset=0,loop=false,external=false) {
+    this.external=external
     this.endPreview()
     if(!s) return
     const now=this.ready().currentTime
@@ -143,6 +145,7 @@ export class Player {
     this.changed()
   }
   endPreview() {
+    this.request++
     const v=this.previewVoice
     this.previewVoice=null
     v?.stop()
@@ -174,6 +177,7 @@ export class Player {
     this.changed()
   }
   stop() {
+    this.request++
     clearInterval(this.timer)
     this.playing=false
     this.previewVoice=null
