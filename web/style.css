@@ -189,7 +189,12 @@ hr{border:0;border-top:1px solid #aaa;border-bottom:1px solid #fff;margin:3px 4p
 .emptySlots{font:12px Tahoma,sans-serif;text-transform:none;cursor:pointer;line-height:12px}
 .emptySlots input{flex:none;cursor:pointer;width:14px;height:14px}
 #count{white-space:nowrap}
-#library.dropping #sampleList{outline:2px solid #f1584b;outline-offset:-3px}
+#sampleList.dropTarget,#sampleList .row.dropTarget,#grid .track.dropTarget,#editor #assignSlot.dropTarget{
+  outline:2px solid var(--signal);outline-offset:-2px
+}
+#sampleList .row.dropTarget{background:color-mix(in srgb,var(--signal) 15%,var(--lcd))}
+#sampleList .row.dropTarget>span{color:var(--text)}
+#sampleList .row.dropTarget .rowNumber{color:var(--signal)}
 .explorerTools{height:31px}
 .explorerTools .screen{height:24px;flex:1;padding:4px 6px}
 #browser{display:flex;min-height:0;--split:31%}

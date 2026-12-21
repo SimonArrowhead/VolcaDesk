@@ -4,7 +4,7 @@ import {waveform,edited,renderedWav} from './waveform.js'
 import {Volca,DeviceChanges} from './midi.js?desk=4'
 import {$,el,t,pl,icon,button,hint,notify,modal,close,cancelButton,primary,ask,field,slider} from './ui.js?desk=3'
 import {desktop} from './desktop.js?desk=6'
-import {explorer} from './explorer.js?desk=4'
+import {explorer} from './explorer.js?desk=7'
 
 import {guide} from './guide.js?desk=6'
 import {MultiSelect,shiftOrder} from './selection.js'
@@ -524,16 +524,16 @@ grid.onclick=e=>{
   const row=+e.target.dataset.track,step=+e.target.dataset.step, at=row<0?8:part(row)+2
   changePattern(p=>setBit(p,at,step,!(bits(p,at)&(1<<step))))
 }
-grid.ondragover=e=>{if(e.dataTransfer.types.includes('application/x-volcadesk-index'))e.preventDefault()}
+function dropTrack(target){
+  const pad=target.closest('.pad')
+  return pad?grid.querySelector('.track[data-row="'+pad.dataset.track+'"]'):target.closest('.track')
+}
 grid.ondrop=e=>{
   e.preventDefault()
   const data=e.dataTransfer.getData('application/x-volcadesk-index')
-  const target=e.target.closest('[data-track],.track')
-  if(!target||!data||!state.bank.slots[+data])return
-  const i=target.matches('.track')?[...grid.querySelectorAll('.track')].indexOf(target):+target.dataset.track
-  if(i>=0)assignSample(i,+data)
+  const target=dropTrack(e.target)
+  if(target&&data!=='')assignSample(+target.dataset.row,+data)
 }
-$('assignSlot').ondragover=grid.ondragover
 $('assignSlot').ondrop=e=>{
   e.preventDefault()
   const slot=e.dataTransfer.getData('application/x-volcadesk-index')
@@ -990,10 +990,30 @@ function incoming(files,slot){
   } else importFiles(files,slot)
 }
 $('libraryFile').onchange=e=>{incoming([...e.target.files]);e.target.value=''}
-window.ondragover=e=>{e.preventDefault();if(e.dataTransfer.types.includes('Files')&&!$('dialog').open)$('library').classList.add('dropping')}
-window.ondragleave=e=>{if(!e.relatedTarget)$('library').classList.remove('dropping')}
-window.ondrop=e=>{e.preventDefault();$('library').classList.remove('dropping');if(!$('dialog').open)incoming([...e.dataTransfer.files],e.target.closest('.row')?.dataset.slot)}
+let dropTarget=null
+function markDropTarget(node){
+  if(node===dropTarget)return
+  dropTarget?.classList.remove('dropTarget')
+  dropTarget=node
+  node?.classList.add('dropTarget')
+}
+function previewDrop(e){
+  if(transfer||$('dialog').open)return markDropTarget(null)
+  const types=e.dataTransfer.types
+  const sample=types.includes('application/x-volcadesk-index')
+  const file=types.includes('Files')||types.includes('application/x-volcadesk-file')
+  let node=(sample||file)?e.target.closest('#sampleList .row'):null
+  if(!node&&file&&$('library').contains(e.target))node=list
+  if(!node&&sample&&!painting)node=grid.contains(e.target)?dropTrack(e.target):e.target.closest('#assignSlot')
+  markDropTarget(node)
+}
+window.ondragenter=previewDrop
+window.ondragover=e=>{e.preventDefault();previewDrop(e)}
+window.ondragleave=e=>{if(!e.relatedTarget)markDropTarget(null)}
+for(const event of ['dragend','drop','blur'])window.addEventListener(event,()=>markDropTarget(null),true)
+window.ondrop=e=>{e.preventDefault();incoming([...e.dataTransfer.files],e.target.closest('#sampleList .row')?.dataset.slot)}
 window.addEventListener('keydown',e=>{
+  if(e.key==='Escape')markDropTarget(null)
   if($('dialog').open)return
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'&&!e.altKey&&!e.shiftKey){
     e.preventDefault();e.stopImmediatePropagation()
