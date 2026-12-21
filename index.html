@@ -8,9 +8,9 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>VolcaDesk Web · volca sample 2</title>
   <link rel="icon" href="./VD.ico">
-  <link rel="stylesheet" href="./style.css?desk=5">
+  <link rel="stylesheet" href="./style.css?desk=6">
   <script defer src="./vendor/spark-md5.min.js"></script>
-  <script type="module" src="./app.js?desk=5"></script>
+  <script type="module" src="./app.js?desk=6"></script>
 </head>
 <body>
   <main id="desktop">
@@ -147,17 +147,22 @@
       </div>
     </section>
   </main>
-  <nav id="taskbar">
-    <button id="view" aria-expanded="false"><img src="./VD.ico" width="18" height="18" alt="VD"><span data-pl="Widok">View</span> ▴</button>
-    <button id="open"><i data-icon="folder"></i><span data-pl="Otwórz">Open</span></button>
-    <button id="save"><i data-icon="download"></i><span data-pl="Zapisz bibliotekę">Save library</span></button>
-    <div id="tasks"></div>
-    <span class="version">VolcaDesk Web　β</span>
-    <a href="https://github.com/SimonArrowhead/VolcaDesk" rel="noopener noreferrer" target="_blank">GitHub <i data-icon="external"></i></a>
-    <button id="language" title="English / Polski"><span>EN</span></button>
-    <button id="help" title="F1">? <span data-pl="Pomoc">Help</span></button>
+  <nav id="windowMenu" hidden>
+    <button id="readCommand"><span></span><span class="shortcut">Ctrl+D</span></button>
+    <button id="open"><span data-pl="Otwórz bibliotekę…">Open library…</span><span class="shortcut">Ctrl+O</span></button>
+    <button id="save"><span data-pl="Zapisz bibliotekę">Save library</span><span class="shortcut">Ctrl+S</span></button>
+    <button id="bankCommand" data-pl="Nowa biblioteka / demo…">New / demo library…</button>
+    <button id="disconnect" data-pl="Rozłącz MIDI">Disconnect MIDI</button>
+    <hr>
+    <div id="panelOptions"></div>
+    <button id="resetLayout" data-pl="Przywróć układ domyślny">Reset layout</button>
+    <hr>
+    <button id="sessionCommand" role="menuitemcheckbox" data-pl="Zapamiętaj sesję">Remember session</button>
+    <button id="language"><span data-pl="Język">Language</span><span class="shortcut"></span></button>
+    <hr>
+    <button id="help"><span data-pl="Pomoc">Help</span><span class="shortcut">F1</span></button>
+    <a href="https://github.com/SimonArrowhead/VolcaDesk" rel="noopener noreferrer" target="_blank">GitHub <span class="shortcut">VolcaDesk Web β</span><i data-icon="external"></i></a>
   </nav>
-  <div id="windowMenu" hidden></div>
   <input type="file" id="libraryFile" hidden accept=".vlcspllib">
   <input type="file" id="dirPicker" hidden webkitdirectory multiple>
   <input type="file" id="filePicker" hidden multiple accept=".wav,.wave,.mp3,.ogg,.flac,.m4a,.aac,.opus,.aif,.aiff,.webm,.vlcspllib">
