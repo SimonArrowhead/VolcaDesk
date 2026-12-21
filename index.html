@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#edede9">
+  <meta name="description" content="Explore samples, sequence beats and back up a KORG volca sample 2 in your browser. Try a built-in kit or open a local .vlcspllib.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>VolcaDesk Web · volca sample 2</title>
+  <link rel="icon" href="./mark.svg">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./vendor/spark-md5.min.js"></script>
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="page bar">
+      <div class="brand"><img alt="" src="./mark.svg" width="38" height="38"><strong>VolcaDesk</strong><span>WEB</span></div>
+      <nav>
+        <button id="open"><i data-icon="folder"></i><span data-pl="Otwórz">Open</span></button>
+        <button id="save"><i data-icon="download"></i><span data-pl="Zapisz bibliotekę">Save library</span></button>
+        <div class="divider"></div>
+        <button id="midi" class="primary"><i data-icon="plug"></i><span data-pl="Połącz MIDI">Connect MIDI</span></button>
+        <button id="language" class="plain" title="English / Polski"><i data-icon="globe"></i><span>EN</span></button>
+        <button id="help" class="plain" title="Help / Pomoc"><i data-icon="help"></i></button>
+      </nav>
+    </div>
+  </header>
+  <main class="page">
+    <div id="statusbar">
+      <div class="bankTitle"><span id="stateDot"></span><span id="bankName"></span><button class="plain" id="switchBank" title="Library / Biblioteka"><i data-icon="down"></i></button></div>
+      <div class="statusRight"><div id="memory"><span id="storage"></span><div id="meter"></div></div><div class="divider"></div><span id="connectState"></span></div>
+    </div>
+    <div class="rack">
+      <section id="library" class="case">
+        <div class="moduleHead"><h2><i data-icon="layers"></i><span data-pl="Biblioteka">Samples</span></h2><div id="count"></div><div class="ribs"></div>
+          <button id="import" class="key small"><i data-icon="plus"></i><span data-pl="Dodaj">Import</span></button>
+        </div>
+        <div class="search"><i data-icon="search"></i><input id="find" type="search" autocomplete="off" aria-label="Search samples"></div>
+        <div id="sampleWrap"><div id="sampleList" role="listbox" aria-label="Samples"></div></div>
+        <div class="libBottom"><label><input id="empty" type="checkbox"><span data-pl="Pokaż puste sloty">Show empty slots</span></label><span id="fileTag">PCM 16</span></div>
+      </section>
+      <section id="deck" class="case">
+        <div id="display">
+          <div class="displayTitle"><span id="slot"></span><h1 id="soundName"></h1><span id="sampleInfo"></span></div>
+          <div id="scope"><canvas id="wave"></canvas><div id="cursor"></div></div>
+          <div id="timeAxis"></div>
+        </div>
+        <div class="controls">
+          <div class="transport">
+            <button id="prev" class="key"><i data-icon="prev"></i></button><button id="preview" class="key"><i data-icon="play"></i></button><button id="stop" class="key"><i data-icon="stop"></i></button><button id="next" class="key"><i data-icon="next"></i></button>
+          </div>
+          <button id="repeat" class="key"><i data-icon="repeat"></i></button>
+          <div class="divider"></div>
+          <label class="volume"><i data-icon="speaker"></i><input type="range" min="0" max="100" value="68" id="vol" aria-label="Volume"><span id="volRead">68%</span></label>
+          <div class="spacer"></div>
+          <button class="key" id="editSample"><i data-icon="sliders"></i><span data-pl="Edytuj">Edit</span></button>
+          <button class="key" id="wav"><i data-icon="download"></i> WAV</button>
+        </div>
+      </section>
+      <section id="sequence" class="case">
+        <div class="moduleHead">
+          <h2><i data-icon="grid"></i><span data-pl="Sekwencer">Sequencer</span></h2>
+          <div class="ribs"></div>
+          <div class="patternSelect"><select id="pattern" aria-label="Pattern"></select><i data-icon="down"></i></div>
+          <button id="patternOptions" class="key"><i data-icon="dots"></i></button>
+          <div class="divider"></div>
+          <div class="tempo"><input id="bpm" aria-label="BPM" value="120" type="number" step="1" min="40" max="240"><span>BPM</span></div>
+          <div class="knobWrap"><div id="knob" tabindex="0" role="slider" aria-label="BPM" aria-valuemin="40" aria-valuemax="240"></div></div>
+          <button class="primary" id="run"><i data-icon="play"></i><span data-pl="Graj pattern">Play pattern</span></button>
+        </div>
+        <div class="seqScroll"><div id="grid"></div></div>
+        <div class="seqBottom">
+          <div class="hints"><span><i data-icon="mouse"></i><b data-pl="Klik">Click</b> <span data-pl="uderzenie">toggle hit</span></span><span><b data-pl="Prawy klik">Right-click</b> <span data-pl="pomiń krok">skip step</span></span><span><b data-pl="Przeciągnij">Drag</b> <span data-pl="seria">paint</span></span></div>
+          <div class="spacer"></div>
+          <button class="plain" id="undo"><i data-icon="undo"></i><span data-pl="Cofnij">Undo</span></button>
+          <button class="plain" id="clear"><i data-icon="erase"></i><span data-pl="Wyczyść">Clear</span></button>
+        </div>
+      </section>
+    </div>
+    <footer><span><i data-icon="lock"></i><span data-pl="Twoje nagrania zostają na tym urządzeniu">Your audio stays on this device</span></span>
+      <div><span class="model">volca sample 2</span><span class="version">WEB BETA</span><a href="https://github.com/SimonArrowhead/VolcaDesk" rel="noopener noreferrer" target="_blank">GitHub <i data-icon="external"></i></a></div>
+    </footer>
+  </main>
+  <input type="file" id="libraryFile" hidden accept=".vlcspllib">
+  <input type="file" id="samplesFile" hidden multiple accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a">
+  <dialog id="dialog"><div class="modalTitle"><h2 id="modalTitle"></h2><button class="plain" id="dismiss" title="Close / Zamknij"><i data-icon="close"></i></button></div><div id="modalBody"></div><div id="modalActions"></div></dialog>
+  <div id="notice" role="status" hidden></div>
+  <noscript>VolcaDesk requires JavaScript. / VolcaDesk wymaga JavaScript.</noscript>
+</body>
+</html>
