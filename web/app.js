@@ -6,7 +6,7 @@ import {$,el,t,pl,icon,button,hint,notify,modal,close,cancelButton,primary,ask,f
 import {desktop} from './desktop.js?desk=9'
 import {explorer} from './explorer.js?desk=7'
 
-import {guide} from './guide.js?desk=9'
+import {guide} from './guide.js?desk=10'
 import {MultiSelect,shiftOrder} from './selection.js'
 import {sessions} from './session.js?desk=9'
 
@@ -120,6 +120,37 @@ function selectSlot(index,play=false,scroll=false) {
   if(play && sound())player.preview(sound(),0,state.loop)
 }
 const displayMasks=[63,6,91,79,102,109,125,7,127,111]
+function ledDigit(d){
+  const n=el('span','digit'),mask=d==='-'?64:d===' '?0:displayMasks[+d]
+  for(let j=0;j<7;j++)n.append(el('i',mask&(1<<j)?'lit':''))
+  return n
+}
+async function showVisits(){
+  // Local builds and forks never increment the public counter.
+  if(location.origin!=='https://simonarrowhead.github.io'||!/^\/VolcaDesk\/(?:index\.html)?$/.test(location.pathname))return
+  const counter=$('visits'),key='VolcaDesk.web.visit'
+  function draw(value,title){
+    $('visitDigits').replaceChildren(...Array.from(value,ledDigit))
+    hint(counter,title)
+    counter.hidden=false
+  }
+  draw('----',t('Loading visits…','Pobieranie liczby wizyt…'))
+  try{
+    const action=sessionStorage.getItem(key)?'get':'hit'
+    sessionStorage.setItem(key,'1')
+    const response=await fetch('https://countapi.mileshilliard.com/api/v1/'+action+'/volcadesk-web-9f4b51',{
+      credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(4500)
+    })
+    if(!response.ok)throw Error()
+    const {value}=await response.json()
+    const total=typeof value==='string'&&/^\d+$/.test(value)?Number(value):value
+    if(!Number.isSafeInteger(total)||total<0)throw Error()
+    const count=Math.min(9999,total)
+    draw(String(count).padStart(4,'0'),t('Web visits','Wizyty w wersji Web')+' · '+count+(total>9999?'+':''))
+  }catch{
+    draw('----',t('Visit count unavailable','Licznik wizyt niedostępny'))
+  }
+}
 const leds=Array.from({length:48},()=>el('span'))
 $('progress').replaceChildren(...leds)
 let progress=-1
@@ -134,11 +165,7 @@ function displayDeck(){
   if($('digits').dataset.value!==digits){
     $('digits').dataset.value=digits
     $('digits').setAttribute('aria-label',digits.trim())
-    $('digits').replaceChildren(...[...digits].map(d=>{
-      const n=el('span','digit'),mask=d===' '?0:displayMasks[+d]
-      for(let j=0;j<7;j++)n.append(el('i',mask&(1<<j)?'lit':''))
-      return n
-    }))
+    $('digits').replaceChildren(...Array.from(digits,ledDigit))
   }
   $('mode').textContent=job?'%':pat?'PATTERN':disk?t('FILE','PLIK'):'SAMPLE'
   $('playingName').textContent=job?(job.message||t('Reading library','Pobieranie biblioteki')):pat?(patternName(sequence())||'—'):disk?.file.name||caption(sound())
@@ -1123,3 +1150,4 @@ renderAll(true)
 tempo(state.bpm)
 rememberSession=sessionStore.schedule
 animate()
+showVisits()

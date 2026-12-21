@@ -26,6 +26,8 @@ Try the demo or open a local library in your browser. Click Library for **SMP** 
 
 For USB transfers use Chrome or Edge and allow Web MIDI with SysEx. The Windows app provides automatic reconnection and driver guidance. In the browser, reconnect manually if the device disconnects.
 
+The tiny eye on the player shows an approximate visit count, capped at 9999. The hosted Web app makes one request to [CountAPI](https://countapi.mileshilliard.com/) on page load. It counts a new tab session once and only reads the total on refresh. The service sees the connection IP address. VolcaDesk sends no files, cookies, user ID or referrer with this request. Local builds skip the counter.
+
 ### Earlier changes in [0.2.70](https://github.com/SimonArrowhead/VolcaDesk/releases/tag/v0.2.70)
 
 **Edit the beat right on the track list.** In **Patterns and tracks** (F4), left-click a square to add or remove a hit. Right-click to skip that step across the whole pattern. Right-click again and the hits come back. Drag along a row to change several steps, even during playback. One **Ctrl+Z** undoes the whole drag.

@@ -17,6 +17,8 @@ Kliknięcie Biblioteki wybiera **SMP**, a okna patternów wybierają **PTN**. Ek
 
 Do USB użyj Chrome lub Edge i zezwól na MIDI oraz SysEx. Po rozłączeniu w przeglądarce trzeba ponownie nawiązać połączenie. Automatyczne przywracanie połączenia i wskazówki dotyczące sterowników są dostępne w wersji Windows.
 
+Licznik przy ikonie oka pokazuje przybliżoną liczbę wizyt do 9999. Przy otwarciu strony Web wysyła jedno zapytanie do [CountAPI](https://countapi.mileshilliard.com/). Nowa sesja karty zwiększa licznik, odświeżenie tylko odczytuje wynik. Usługa widzi adres IP połączenia. Zapytanie nie zawiera plików, ciasteczek, identyfikatora użytkownika ani adresu strony odsyłającej. Lokalne kopie aplikacji pomijają licznik.
+
 ## Wcześniejsze zmiany w 0.2.70
 
 - W **Patternach i trackach** klikaj bezpośrednio na siatce. Lewy przycisk zmienia uderzenie, prawy wyłącza lub przywraca krok dla całego patternu. Ctrl+Z cofa całe przeciągnięcie.
