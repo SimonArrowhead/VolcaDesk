@@ -1,0 +1,577 @@
+import {rate, limit, pad, part, bits, setBit, patternName, rename, emptyBank, size, duration, ratio, pcm16, sample, openBank, saveBank, wav} from './bank.js'
+import {kit, Player} from './sound.js'
+import {Volca} from './midi.js'
+import {$,el,t,pl,icon,button,hint,notify,modal,close,cancelButton,primary,ask,field,toggle,slider,draw} from './ui.js'
+
+const demoName=t('Demo library','Biblioteka demo')
+const state={bank:kit(),pattern:0,slot:0,bpm:120,loop:false,name:demoName,source:'demo'}
+const player=new Player(state, displayTransport)
+const history=[]
+let current=0, saved=0, revision=0, device=null, stepNow=-1, painting=null
+const sound=()=>state.bank.slots[state.slot]
+const sequence=()=>state.bank.patterns[state.pattern]
+const dirty=()=>current!==saved
+const caption=s=>s?(s.name||t('Untitled','Bez nazwy')):t('Empty','Pusty')
+const cleanName=s=>s.replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').trim().slice(0,100)||'VolcaDesk'
+const rateText=s=>(duration(s)<10?duration(s).toFixed(2):duration(s).toFixed(1))+'s'
+const midiErrors={
+  noDevice:t('No volca sample MIDI pair found. Check the USB cable and close other MIDI apps.','Brak pary portów MIDI volca sample. Sprawdź USB i zamknij inne aplikacje MIDI.'),
+  multiple:t('Connect just one volca sample 2.','Podłącz tylko jedną volca sample 2.'),
+  busy:t('The instrument is busy. Stop the sequencer.','Instrument jest zajęty. Zatrzymaj sekwencer.'),
+  permission:t('Allow MIDI and SysEx in the site settings, then try again.','Zezwól na MIDI i SysEx w ustawieniach strony i ponów próbę.'),
+  model:t('The device did not identify as a volca sample 2.','Urządzenie nie potwierdziło modelu volca sample 2.'),
+  portTimeout:t('The MIDI ports did not open.','Porty MIDI nie zostały otwarte.'),
+  timeout:t('Timed out waiting for the Volca. Check USB and try again.','Brak odpowiedzi Volki. Sprawdź USB i ponów próbę.'),
+  badReply:t('Incorrect or incomplete MIDI reply.','Nieprawidłowa lub niepełna odpowiedź MIDI.'),
+  mismatch:t('The two reads differ. Check the cable and try again.','Dwa odczyty różnią się. Sprawdź przewód i ponów próbę.'),
+  lost:t('MIDI connection lost.','Utracono połączenie MIDI.'),
+  cancel:t('Cancelled','Anulowano')
+}
+function problem(e,context='') {
+  const err=['SecurityError','NotAllowedError'].includes(e.name)?'permission':e.message
+  modal(t('Could not finish','Nie udało się zakończyć'),[context,midiErrors[err]||String(err)],[primary('OK',close)])
+}
+function renderHeader() {
+  $('bankName').textContent=state.name+(dirty()?' *':'')
+  $('bankName').title=state.name
+  $('undo').disabled=!history.length
+  const n=size(state.bank)
+  $('count').textContent=state.bank.slots.filter(Boolean).length+' / 200'
+  $('storage').textContent=(n/1e6).toFixed(3)+' / 8.125 MB'
+  $('memory').classList.toggle('over',n>limit)
+  $('memory').title=n>limit?t('Above device capacity by ','Przekroczenie pojemności o ')+((n-limit)/1e6).toFixed(4)+' MB':t('Sample memory','Pamięć sampli')
+  $('meter').replaceChildren(...Array.from({length:22},(_,i)=>el('span',i<Math.ceil(n*22/limit)?'used':'')))
+  $('midi').querySelector('span').textContent=device?t('Read Volca','Pobierz z Volki'):t('Connect MIDI','Połącz MIDI')
+  $('connectState').textContent=device?t('Volca connected','Volca podłączona'):t('MIDI disconnected','MIDI rozłączone')
+  $('connectState').classList.toggle('connected',!!device)
+}
+function remember(undo,bytes=0) {
+  history.push({undo,previous:current,bytes})
+  let total=history.reduce((s,e)=>s+e.bytes,0)
+  while(history.length>1&&(history.length>64||total>64*1024*1024)) total-=history.shift().bytes
+  current=++revision
+  renderHeader()
+}
+function undo() {
+  const last=history.pop()
+  if(!last)return
+  player.stop();last.undo();current=last.previous
+  renderAll(true)
+}
+function reload(bank,name,source) {
+  player.stop()
+  history.length=0
+  state.bank=bank;state.name=name;state.source=source
+  state.pattern=0
+  state.slot=Math.max(0,bank.slots.findIndex(Boolean))
+  $('empty').checked=!size(bank)
+  $('find').value=''
+  current=++revision
+  saved=source==='usb'?-1:current
+  renderAll(true)
+}
+function beforeReplacing(fn) {
+  if(!dirty()) return fn()
+  ask(t('Replace this library?','Zastąpić bibliotekę?'),
+    t('Unsaved changes will be lost. Cancel and save a copy first to keep them.','Utracisz niezapisane zmiany. Aby je zachować, anuluj i zapisz kopię.'),
+    t('Replace','Zastąp'),fn)
+}
+function selectSlot(index,play=false,scroll=false) {
+  player.endPreview()
+  state.slot=index
+  if(scroll) $('find').value=''
+  renderList(scroll); renderSound()
+  if(play && sound())player.preview(sound(),0,state.loop)
+}
+const miniCache=new WeakMap()
+function drawRows() {
+  for(const canvas of $('sampleList').querySelectorAll('canvas')) {
+    const i=+canvas.dataset.i, s=state.bank.slots[i]
+    if(!s)continue
+    let peaks=miniCache.get(s.pcm)
+    if(!peaks){
+      const samples=s.pcm
+      peaks=new Int16Array(160)
+      for(let j=0;j<samples.length;j++){
+        const idx=Math.floor(j*160/samples.length)
+        peaks[idx]=Math.max(peaks[idx],Math.min(32767,Math.abs(samples[j])))
+      }
+      miniCache.set(samples,peaks)
+    }
+    draw(canvas,peaks,true,state.slot===i)
+  }
+}
+function renderList(scroll=false) {
+  const q=$('find').value.toLowerCase().trim(), rows=[]
+  let selected
+  state.bank.slots.forEach((s,i)=>{
+    const label=caption(s)
+    if(!s&&!$('empty').checked) return
+    if(q&&!(pad(i)+' '+label.toLowerCase()).includes(q)) return
+    const row=button('',()=>selectSlot(i,true),'row')
+    row.dataset.slot=i
+    row.setAttribute('role','option')
+    row.setAttribute('aria-selected',state.slot===i)
+    row.title=pad(i)+'  '+label
+    const num=el('span','rowNumber')
+    num.append(el('span',null,pad(i)),icon(s?'play':'plus'))
+    const mini=el('canvas')
+    mini.dataset.i=i
+    row.append(num,el('span','ellipsis',label),mini,el('span','seconds',s?rateText(s):'—'))
+    if(!s) row.classList.add('empty')
+    if(state.slot===i) {selected=row;row.classList.add('selected')}
+    row.draggable=!!s
+    row.ondragstart=e=>e.dataTransfer.setData('application/x-volcadesk-index',String(i))
+    row.oncontextmenu=e=>{e.preventDefault();selectSlot(i);editSample()}
+    rows.push(row)
+  })
+  const list=$('sampleList'), y=list.scrollTop, focus=list.contains(document.activeElement)
+  list.replaceChildren(...(rows.length?rows:[el('p','noResults',t('No matching samples','Brak pasujących sampli'))]))
+  list.scrollTop=y
+  if(focus) selected?.focus({preventScroll:true})
+  if(scroll && selected) {
+    if(selected.offsetTop<list.scrollTop) list.scrollTop=selected.offsetTop
+    else if(selected.offsetTop+selected.offsetHeight>list.scrollTop+list.clientHeight) list.scrollTop=selected.offsetTop+selected.offsetHeight-list.clientHeight
+  }
+  drawRows()
+}
+function renderSound() {
+  const s=sound()
+  $('slot').textContent=pad(state.slot)
+  $('soundName').textContent=caption(s)
+  $('sampleInfo').textContent=s?'31.25 kHz   ·   16 bit   ·   '+duration(s).toFixed(3)+' s':''
+  $('timeAxis').replaceChildren(...Array.from({length:9},(_,i)=>el('span',null,s?(duration(s)*i/8).toFixed(duration(s)<1?3:2)+'s':'—')))
+  $('preview').disabled=$('wav').disabled=!s
+  $('editSample').querySelector('span').textContent=s?t('Edit','Edytuj'):t('Add','Dodaj')
+  draw($('wave'),s?.pcm)
+  displayTransport()
+}
+function displayTransport() {
+  $('preview').classList.toggle('on',!!player.previewVoice)
+  $('run').classList.toggle('on',player.playing)
+  $('run').replaceChildren(icon(player.playing?'stop':'play'),el('span',null,player.playing?t('Stop pattern','Zatrzymaj'):t('Play pattern','Graj pattern')))
+  $('repeat').classList.toggle('on',state.loop)
+  $('repeat').setAttribute('aria-pressed',state.loop)
+  $('run').disabled=!bits(sequence(),8)
+}
+function animate() {
+  const step=player.position()
+  if(step!==stepNow) {
+    document.querySelectorAll('#grid .current').forEach(n=>n.classList.remove('current'))
+    if(step>=0) document.querySelectorAll('#grid [data-step="'+step+'"]').forEach(n=>n.classList.add('current'))
+    $('knob').classList.toggle('beat',step>=0 && step%4===0)
+    stepNow=step
+  }
+  const pos=player.previewVoice ? Math.max(0,player.ctx.currentTime-player.previewStart)/player.previewDuration%1 : 0
+  $('cursor').style.left=pos*100+'%'
+  requestAnimationFrame(animate)
+}
+function changePattern(fn) {
+  const i=state.pattern, old=sequence().slice()
+  fn(sequence())
+  if(sequence().every((n,k)=>n===old[k]))return
+  remember(()=>{state.pattern=i; state.bank.patterns[i]=old})
+  renderGrid()
+}
+function renderGrid(){
+  const p=sequence(), options=state.bank.patterns.map((pattern,i)=>new Option(pad(i+1,2)+'  '+(patternName(pattern)||t('Pattern','Pattern')+' '+pad(i+1,2)),i))
+  $('pattern').replaceChildren(...options)
+  $('pattern').value=state.pattern
+  const frag=document.createDocumentFragment()
+  for(let i=-1;i<10;i++) {
+    const pos=part(i), index=p[pos], s=state.bank.slots[index]
+    if(i<0) frag.append(el('div','gridHeader',t('Track','Track')))
+    else {
+      const row=el('div','track'+(p[pos+9]&16?'':' muted'))
+      const name=button('',()=>editTrack(i),'trackName')
+      name.append(el('span','trackNo',pad(i+1,2)),el('span','ellipsis',s?caption(s):'— '+pad(index)))
+      hint(name,t('Edit track ','Edytuj track ')+(i+1)+' · '+pad(index)+' '+caption(s))
+      const mute=button('',()=>changePattern(d=>{d[pos+9]^=16}),'mute')
+      mute.append(icon(p[pos+9]&16?'speaker':'muted'))
+      hint(mute,(p[pos+9]&16?t('Mute','Wycisz'):t('Unmute','Włącz'))+' '+pad(i+1,2))
+      mute.setAttribute('aria-pressed',!(p[pos+9]&16))
+      row.append(name,mute);frag.append(row)
+    }
+    for(let g=0;g<4;g++) {
+      const group=el('div','group')
+      for(let j=0;j<4;j++) {
+        const step=g*4+j
+        const b=el('button',i===-1?'stepNo':'pad')
+        b.classList.toggle('down',j===0)
+        b.dataset.step=step
+        b.dataset.track=i
+        if(i<0) {
+          b.textContent=String(step+1)
+          hint(b,t('Active step ','Aktywny krok ')+(step+1))
+        }else hint(b,caption(s)+' · '+t('Step ','Krok ')+(step+1))
+        group.append(b)
+      }
+      frag.append(group)
+    }
+  }
+  $('grid').replaceChildren(frag)
+  stepNow=-2
+  paintView()
+  displayTransport()
+}
+function paintView(){
+  const p=sequence()
+  for(const b of $('grid').querySelectorAll('[data-step]')){
+    const i=+b.dataset.track, step=+b.dataset.step
+    const active=!!(bits(p,8)&(1<<step)), hit=i>=0&&!!(bits(p,part(i)+2)&(1<<step))
+    b.classList.toggle('skip',!active)
+    b.classList.toggle('hit',hit)
+    if(i<0) b.textContent=active?String(step+1):'×'
+    b.setAttribute('aria-pressed',i<0?active:hit)
+  }
+}
+function renderAll(scroll=false){renderHeader();renderList(scroll);renderSound();renderGrid()}
+
+function applyPaint(step){
+  const g=painting,p=sequence()
+  if(!g||g.last===step)return
+  for(let i=Math.min(g.last,step);i<=Math.max(g.last,step);i++)setBit(p,g.at,i,g.on)
+  g.last=step
+  paintView()
+}
+function finishPaint(abort=false){
+  if(!painting)return
+  const {p,old,i}=painting
+  painting=null
+  if(abort)p.set(old)
+  else if(!old.every((n,j)=>n===p[j]))remember(()=>{state.pattern=i;state.bank.patterns[i]=old})
+  paintView();displayTransport()
+}
+const grid=$('grid')
+grid.oncontextmenu=e=>{if(e.target.closest('[data-step]'))e.preventDefault()}
+grid.onpointerdown=e=>{
+  const b=e.target.closest('[data-step]')
+  if(!b||painting||![0,2].includes(e.button))return
+  if(e.pointerType==='touch' && innerWidth<=780)return
+  e.preventDefault()
+  const step=+b.dataset.step, row=+b.dataset.track, p=sequence()
+  const at=row<0||e.button===2?8:part(row)+2
+  painting={p,old:p.slice(),i:state.pattern,at,on:!(bits(p,at)&(1<<step)),last:step,id:e.pointerId}
+  setBit(p,at,step,painting.on)
+  grid.setPointerCapture(e.pointerId)
+  paintView()
+}
+grid.onpointermove=e=>{
+  if(painting?.id!==e.pointerId)return
+  const b=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-step]')
+  if(b)applyPaint(+b.dataset.step)
+}
+grid.onpointerup=e=>{if(painting?.id===e.pointerId)finishPaint()}
+grid.onpointercancel=grid.onlostpointercapture=()=>finishPaint(true)
+grid.onclick=e=>{
+  if((e.detail!==0 && !(e.pointerType==='touch' && innerWidth<=780))||!e.target.matches('[data-step]'))return
+  const row=+e.target.dataset.track,step=+e.target.dataset.step, at=row<0?8:part(row)+2
+  changePattern(p=>setBit(p,at,step,!(bits(p,at)&(1<<step))))
+}
+grid.ondragover=e=>{if(e.dataTransfer.types.includes('application/x-volcadesk-index'))e.preventDefault()}
+grid.ondrop=e=>{
+  e.preventDefault()
+  const data=e.dataTransfer.getData('application/x-volcadesk-index')
+  const target=e.target.closest('[data-track],.track')
+  if(!target||!data||!state.bank.slots[+data])return
+  const i=target.matches('.track')?[...grid.querySelectorAll('.track')].indexOf(target):+target.dataset.track
+  if(i>=0) changePattern(p=>p[part(i)]=+data)
+}
+function editTrack(i){
+  const k=part(i),p=sequence(),slots=el('select')
+  state.bank.slots.forEach((s,j)=>slots.add(new Option(pad(j)+'  '+caption(s),j)))
+  slots.value=p[k]
+  const level=slider(t('Level','Poziom'),0,127,p[k+10]&127)
+  const pan=slider(t('Pan','Panorama'),-64,63,(p[k+11]&127)-64)
+  const speed=slider(t('Speed','Prędkość'),0,127,p[k+12]&127)
+  const reverse=toggle(t('Reverse','Odwróć'),p[k+9]&8)
+  const loop=toggle(t('Loop','Pętla'),p[k+9]&2)
+  const play=button(t('Preview','Odsłuch'),()=>player.preview(state.bank.slots[+slots.value]))
+  modal('Track '+pad(i+1,2),[field(t('Sample','Sampel'),slots),level.label,pan.label,speed.label,reverse.label,loop.label],
+    [cancelButton(),play,primary(t('Apply','Zastosuj'),()=>{
+      changePattern(p=>{
+        p[k]=+slots.value
+        p[k+9]=(p[k+9]&~10)|(reverse.control.checked?8:0)|(loop.control.checked?2:0)
+        ;[level.value(),pan.value()+64,speed.value()].forEach((value,j)=>p[k+10+j]=(p[k+10+j]&128)|value)
+      })
+      close()
+      selectSlot(+slots.value,false,true)
+    })])
+}
+function patternOptions(){
+  const name=el('input')
+  name.maxLength=32;name.value=patternName(sequence())
+  const target=el('select')
+  for(let i=0;i<16;i++)if(i!==state.pattern)target.add(new Option(pad(i+1,2)+'  '+(patternName(state.bank.patterns[i])||'—'),i))
+  modal(t('Pattern settings','Ustawienia patternu'),[field(t('Name','Nazwa'),name),field(t('Copy to','Kopiuj do'),target)],
+    [cancelButton(),button(t('Copy…','Kopiuj…'),()=>{
+      const i=+target.value
+      ask(t('Replace pattern ','Zastąpić pattern ')+pad(i+1,2)+'?',target.selectedOptions[0].text,t('Copy','Kopiuj'),()=>{
+        const old=state.bank.patterns[i]
+        state.bank.patterns[i]=sequence().slice()
+        rename(state.bank.patterns[i],name.value)
+        remember(()=>{state.pattern=i;state.bank.patterns[i]=old})
+        state.pattern=i;renderGrid()
+      })
+    }),primary(t('Rename','Zmień nazwę'),()=>{changePattern(p=>rename(p,name.value));close()})])
+}
+function editSample() {
+  const s=sound(),i=state.slot
+  if(!s){$('samplesFile').click();return}
+  const name=el('input')
+  name.value=s.name;name.maxLength=24
+  const frames=s.pcm.length
+  const seconds=n=>(n/rate).toFixed(3)+'s'
+  const start=slider('Start',0,frames-1,0,seconds),end=slider(t('End','Koniec'),1,frames,frames,seconds)
+  const level=slider(t('Level','Poziom'),0,65535,s.level,n=>Math.round(n/655.35)+'%')
+  const speed=slider(t('Speed','Prędkość'),Math.min(4096,s.speed||16384),65535,s.speed||16384,n=>(n/16384).toFixed(2)+'×')
+  const graph=el('canvas')
+  graph.style.cssText='width:100%;height:90px;background:#232426;border-radius:4px'
+  const cropped=()=>s.pcm.subarray(start.value(),end.value())
+  const altered=()=>({...s, name:name.value===s.name?s.name:name.value.replace(/[^\x20-\x7e]/g,'?').trim(), pcm:cropped().slice(),
+    level:level.value(),speed:s.speed===0&&speed.value()===16384?0:speed.value()})
+  for(const a of [start,end])a.r.addEventListener('input',()=>{
+    if(start.value()>=end.value()){
+      if(a===start)end.r.value=start.value()+1
+      else start.r.value=end.value()-1
+      start.r.oninput();end.r.oninput()
+    }
+    draw(graph,cropped())
+  })
+  const replace=slot=>{
+    player.endPreview();state.bank.slots[i]=slot;state.slot=i
+    remember(()=>{state.bank.slots[i]=s;state.slot=i},s.pcm.byteLength)
+    if(!slot)$('empty').checked=true
+    close();renderAll(true)
+  }
+  modal(t('Edit sample','Edytuj sampel')+'  '+pad(i),[field(t('Name','Nazwa'),name),graph,start.label,end.label,level.label,speed.label],[
+    button(t('Remove','Usuń'),()=>ask(t('Clear slot ','Wyczyścić slot ')+pad(i)+'?',t('Tracks using it will fall silent.','Tracki z tym samplem zamilkną.'),t('Remove','Usuń'),()=>replace(null))),
+    button(t('Preview','Odsłuch'),()=>player.preview(altered())),primary(t('Apply','Zastosuj'),()=>replace(altered()))
+  ])
+  draw(graph,s.pcm)
+}
+function download(file,name){
+  const link=el('a')
+  link.download=name
+  link.href=URL.createObjectURL(file)
+  document.body.append(link);link.click();link.remove()
+  setTimeout(()=>URL.revokeObjectURL(link.href),60000)
+}
+function save(){
+  try{
+    download(saveBank(state.bank),cleanName(state.name)+'.vlcspllib')
+    saved=current;renderHeader()
+    notify(t('Library download started','Rozpoczęto pobieranie pliku biblioteki'))
+  }catch(e){problem(e,t('Could not export library','Nie można wyeksportować biblioteki'))}
+}
+async function loadFile(file){
+  modal(t('Opening library…','Otwieranie biblioteki…'),[file.name],[],()=>{})
+  try{
+    const b=await openBank(file)
+    reload(b,file.name.replace(/\.vlcspllib$/i,''),'disk')
+    close()
+  }catch(e){problem(e,t('Invalid or unsupported library.','Nieprawidłowa lub nieobsługiwana biblioteka.'))}
+}
+async function importFiles(files) {
+  const empty=state.bank.slots.map((s,i)=>s?-1:i).filter(i=>i>=0)
+  if(files.length>empty.length){notify(t('Not enough empty slots','Za mało pustych slotów'));return}
+  if(!files.length)return
+  const pos=empty.indexOf(state.slot)
+  if(pos>0)empty.push(...empty.splice(0,pos))
+  const imported=[]
+  let total=size(state.bank)
+  const msg=el('p')
+  let cancelled=false
+  const cancel=()=>{cancelled=true;close()}
+  modal(t('Import audio','Import audio'),[msg],[cancelButton(cancel)],cancel)
+  player.stop()
+  try {
+    for(const f of files){
+      msg.textContent=f.name
+      if(f.size>64*1024*1024)throw Error('64 MB')
+      const audio=await player.ready().decodeAudioData(await f.arrayBuffer())
+      const length=Math.max(1,Math.round(audio.duration*rate))
+      total+=length*2
+      if(total>32*1024*1024)throw Error('32 MB PCM')
+      if(cancelled)return
+      const offline=new OfflineAudioContext(1,length,rate)
+      const source=offline.createBufferSource()
+      source.buffer=audio;source.connect(offline.destination);source.start()
+      const mono=await offline.startRendering()
+      if(cancelled)return
+      imported.push(sample(f.name.replace(/\.[^.]+$/,'').replace(/[^\x20-\x7e]/g,'?').slice(0,24),pcm16(mono.getChannelData(0))))
+    }
+    imported.forEach((s,j)=>state.bank.slots[empty[j]]=s)
+    remember(()=>imported.forEach((_,j)=>state.bank.slots[empty[j]]=null))
+    state.slot=empty[0];$('find').value=''
+    close();renderAll(true)
+    if(total>limit)notify($('memory').title)
+  } catch(e) {if(!cancelled)problem(e,t('Could not decode or fit audio. No files imported.','Nie udało się dodać nagrań. Biblioteka pozostała bez zmian.'))}
+}
+function switchLibrary() {
+  const reset=(fn,name,source)=>()=>{close();beforeReplacing(()=>reload(fn(),name,source))}
+  modal(t('Library','Biblioteka'),[
+    button(t('New empty library','Nowa pusta biblioteka'),reset(emptyBank,t('New library','Nowa biblioteka'),'empty')),
+    button(t('Load demo kit','Wczytaj zestaw demo'),reset(kit,demoName,'demo')),
+    button(t('Open .vlcspllib…','Otwórz .vlcspllib…'),()=>{close();$('libraryFile').click()})
+  ],[cancelButton()])
+}
+function releaseMidi(){device?.close();device=null;renderHeader()}
+
+let connecting=0,transfer=null
+async function connect() {
+  if(device){midiDialog();return}
+  if(!navigator.requestMIDIAccess){
+    modal('Web MIDI',[t('Open this page over HTTPS in Chrome or Edge to connect a volca sample 2. You can still open and edit a library here.','Połączenie z Volką wymaga Web MIDI. Otwórz stronę przez HTTPS w Chrome lub Edge. Nadal możesz edytować bibliotekę z dysku.')],[primary('OK',close)])
+    return
+  }
+  const task=++connecting
+  let port
+  const cancel=()=>{connecting++;port?.close();close()}
+  modal(t('Connecting to Volca','Łączenie z Volką'),[
+    t('Allow MIDI and SysEx when the browser asks. Connect one volca sample 2 by USB.','Zezwól na MIDI i SysEx w przeglądarce. Podłącz jedną volca sample 2 przez USB.')
+  ],[cancelButton(cancel)],cancel)
+  try {
+    const access=await navigator.requestMIDIAccess({sysex:true})
+    if(connecting!==task)return
+    port=new Volca(()=>{
+      if(device!==port)return
+      device=null;renderHeader()
+      if(!transfer && $('dialog').open && $('readButton'))close()
+      notify(midiErrors.lost)
+    })
+    await port.open(access)
+    if(connecting!==task){port.close();return}
+    device=port
+    renderHeader()
+    midiDialog()
+  }catch(e){if(task===connecting)problem(e,t('MIDI connection','Połączenie MIDI'))}
+}
+function midiDialog(){
+  const verify=toggle(t('Read each sample twice and compare','Odczytaj każdy sampel dwa razy i porównaj'),true)
+  const read=primary(t('Read library','Pobierz bibliotekę'),()=>{
+    close();beforeReplacing(()=>readMidi(verify.control.checked))
+  })
+  read.id='readButton'
+  modal(t('Volca connected','Volca podłączona'),[
+    device.input.name+'  ·  MIDI '+(device.channel+1),
+    t('Stop the sequencer. Read all 200 sample slots and 16 patterns via USB. A complete read replaces the library in this tab. The web beta never writes to the instrument.','Zatrzymaj sekwencer. Pobierz 200 slotów i 16 patternów przez USB. Pełny odczyt zastąpi bibliotekę w tej karcie. Wersja webowa nie zapisuje danych na instrumencie.'),
+    verify.label
+  ],[button(t('Disconnect','Rozłącz'),()=>{releaseMidi();close()}),read])
+}
+async function readMidi(verify) {
+  if(!device)return connect()
+  const msg=el('p'),bar=el('progress')
+  bar.max=216;bar.value=0
+  player.stop()
+  const ctrl=transfer=new AbortController()
+  const cancel=()=>{ctrl.abort();releaseMidi()}
+  modal(t('Reading library','Pobieranie biblioteki'),[msg,bar],[cancelButton(cancel)],cancel)
+  let current='MIDI'
+  const progress=(step,label)=>{bar.value=step;current=label;msg.textContent=label+'   ·   '+Math.floor(step/216*100)+'%'}
+  progress(0,'MIDI')
+  try {
+    const bank=await device.download(ctrl.signal,progress,verify)
+    const name='Volca-'+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')
+    reload(bank,name,'usb')
+    close()
+    notify(t('Read complete. Save a copy to keep it.','Pobrano. Zapisz kopię, żeby zachować bibliotekę.'))
+  } catch(e) {
+    releaseMidi()
+    if(ctrl.signal.aborted){close();notify(midiErrors.cancel)}
+    else problem(e,current+'  ·  '+t('The open library is unchanged.','Bieżąca biblioteka pozostała bez zmian.'))
+  } finally {transfer=null}
+}
+function help() {
+  const full=el('a',null,t('Download VolcaDesk for Windows ↗','Pobierz VolcaDesk na Windows ↗'))
+  full.href='https://github.com/SimonArrowhead/VolcaDesk/releases';full.target='_blank';full.rel='noopener noreferrer'
+  modal('VolcaDesk Web · Beta',[
+    t('Press Space to start or stop the pattern. Click a sample to hear it. Drag a sound onto a track, or click a track name to assign it. Drag over pads to paint. Right-click a pad or tap its step number to skip the entire step. Ctrl+Z undoes an edit.','Spacja włącza lub zatrzymuje pattern. Kliknij sampel, żeby go usłyszeć. Przeciągnij go na track lub kliknij nazwę tracku. Przeciągnij po polach, żeby dodać uderzenia. Prawy klik lub stuknięcie numeru kroku pomija cały krok. Ctrl+Z cofa zmianę.'),
+    t('Use Open for .vlcspllib files. Import adds audio to empty slots. WAV exports the trimmed source at 31,250 Hz. Save library keeps the level and speed settings. The mix and tempo are previews.','Otwórz plik .vlcspllib lub dodaj audio do wolnych slotów. WAV eksportuje przycięte nagranie przy 31 250 Hz. Zapis biblioteki zachowuje poziom i prędkość. Miks i tempo służą do odsłuchu.'),
+    t('Connect MIDI uses Web MIDI with SysEx in Chrome or Edge. USB transfers are read-only here. To send changes to the Volca, save a copy and open it in the Windows app. All audio stays in this tab until you save it.','Połączenie wymaga Web MIDI z SysEx w Chrome lub Edge. USB służy tu do odczytu. Aby wysłać zmiany do Volki, zapisz kopię i otwórz ją w aplikacji Windows. Przed zamknięciem karty zapisz zmiany.'),
+    full
+  ],[primary('OK',close)])
+}
+function tempo(n) {
+  state.bpm=Math.max(40,Math.min(240,Math.round(n)))
+  $('bpm').value=state.bpm
+  $('knob').style.transform='rotate('+((state.bpm-140)*1.4)+'deg)'
+  $('knob').setAttribute('aria-valuenow',state.bpm)
+}
+let dragTempo
+$('knob').onpointerdown=e=>{
+  dragTempo={y:e.clientY,x:e.clientX,tempo:state.bpm}
+  $('knob').setPointerCapture(e.pointerId)
+}
+$('knob').onpointermove=e=>{if(dragTempo)tempo(dragTempo.tempo+((dragTempo.y-e.clientY)+(e.clientX-dragTempo.x))*(e.shiftKey?.1:1))}
+$('knob').onlostpointercapture=()=>dragTempo=null
+$('knob').ondblclick=()=>tempo(120)
+$('knob').onwheel=e=>{e.preventDefault();tempo(state.bpm-Math.sign(e.deltaY))}
+$('knob').onkeydown=e=>{if(e.key.startsWith('Arrow')){e.preventDefault();tempo(state.bpm+(['ArrowUp','ArrowRight'].includes(e.key)?1:-1))}}
+$('bpm').onchange=()=>tempo(+$('bpm').value||120)
+$('vol').oninput=e=>{player.setVolume(e.target.value/100);$('volRead').textContent=e.target.value+'%'}
+function advance(delta){
+  let j=state.slot
+  for(let n=0;n<200;n++) {
+    j=(j+200+delta)%200
+    if(state.bank.slots[j])return selectSlot(j,true,true)
+  }
+}
+function togglePlay(){if(bits(sequence(),8))player.play()}
+const controls={
+  open:()=>$('libraryFile').click(),save,midi:connect,help,switchBank:switchLibrary,import:()=>$('samplesFile').click(),
+  preview:()=>player.preview(sound(),0,state.loop),stop:()=>player.stop(),next:()=>advance(1),prev:()=>advance(-1),
+  repeat:()=>{state.loop=!state.loop;if(player.previewVoice)player.preview(sound(),0,state.loop);displayTransport()},
+  editSample,wav:()=>download(wav(sound()),cleanName(caption(sound()))+'.wav'),run:togglePlay,patternOptions,undo,
+  clear:()=>ask(t('Clear hits?','Usunąć uderzenia?'),t('Clear all 10 tracks in this pattern. Sample assignments and track settings stay in place.','Usuniesz uderzenia ze wszystkich 10 tracków bieżącego patternu. Przypisania i ustawienia pozostaną bez zmian.'),t('Clear','Wyczyść'),()=>changePattern(p=>{
+    for(let i=0;i<10;i++)p.fill(0,part(i)+2,part(i)+4)
+  })),
+  language:()=>{const u=new URL(location.href);u.searchParams.set('lang',pl?'en':'pl');location.assign(u)}
+}
+for(const [id,action] of Object.entries(controls))$(id).onclick=action
+for(const [id,title] of Object.entries({
+  prev:t('Previous sample','Poprzedni sampel'),next:t('Next sample','Następny sampel'),preview:t('Play sample','Odtwórz sampel'),
+  stop:'Stop',repeat:t('Loop sample','Zapętl sampel'),patternOptions:t('Rename or copy pattern','Zmień nazwę lub kopiuj pattern'),
+  knob:t('Drag or scroll to adjust tempo','Przeciągnij lub użyj kółka, aby zmienić tempo'),undo:'Ctrl+Z',
+  editSample:t('Edit sample','Edytuj sampel'),wav:t('Export WAV','Eksportuj WAV')
+}))hint($(id),title)
+$('language').querySelector('span').textContent=t('EN','PL')
+$('find').placeholder=t('Search samples…','Szukaj sampli…')
+$('find').oninput=()=>renderList()
+$('empty').onchange=()=>renderList()
+$('scope').onclick=e=>{
+  const r=$('scope').getBoundingClientRect()
+  if(sound())player.preview(sound(),Math.min(.999,Math.max(0,(e.clientX-r.left)/r.width)),state.loop)
+}
+$('pattern').onchange=e=>{
+  const was=player.playing
+  player.stop();state.pattern=+e.target.value;renderGrid()
+  if(was)togglePlay()
+}
+function incoming(files){
+  if(!files.length)return
+  if(files.some(f=>/\.vlcspllib$/i.test(f.name))) {
+    if(files.length===1)beforeReplacing(()=>loadFile(files[0]))
+    else notify(t('Open one library at a time','Otwórz jedną bibliotekę naraz'))
+  } else importFiles(files)
+}
+for(const id of ['samplesFile','libraryFile'])$(id).onchange=e=>{incoming([...e.target.files]);e.target.value=''}
+window.ondragover=e=>{e.preventDefault();if(e.dataTransfer.types.includes('Files')&&!$('dialog').open)$('library').classList.add('dropping')}
+window.ondragleave=e=>{if(!e.relatedTarget)$('library').classList.remove('dropping')}
+window.ondrop=e=>{e.preventDefault();$('library').classList.remove('dropping');if(!$('dialog').open)incoming([...e.dataTransfer.files])}
+window.addEventListener('keydown',e=>{
+  if($('dialog').open||painting||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return
+  const key=e.key.toLowerCase()
+  if(e.ctrlKey||e.metaKey){
+    const action={o:controls.open,s:save,z:undo}[key]
+    if(action){e.preventDefault();action()}
+  }else if(key===' '&&!e.repeat){e.preventDefault();togglePlay()}
+  else if(key==='escape')player.stop()
+  else if(key==='arrowup'||key==='arrowdown'){e.preventDefault();advance(key==='arrowup'?-1:1)}
+})
+window.addEventListener('beforeunload',e=>{if(dirty()||transfer){e.preventDefault();e.returnValue=true}})
+window.addEventListener('pagehide',()=>{player.stop();releaseMidi()})
+new ResizeObserver(()=>{draw($('wave'),sound()?.pcm);drawRows()}).observe($('scope'))
+tempo(state.bpm)
+renderAll()
+animate()
