@@ -3,12 +3,12 @@ import {kit, Player} from './sound.js?desk=4'
 import {waveform,renderedWav} from './waveform.js?desk=8'
 import {Volca,DeviceChanges} from './midi.js?desk=8'
 import {$,el,t,pl,icon,button,hint,notify,modal,close,cancelButton,primary,ask,field,slider} from './ui.js?desk=3'
-import {desktop} from './desktop.js?desk=6'
+import {desktop} from './desktop.js?desk=9'
 import {explorer} from './explorer.js?desk=7'
 
-import {guide} from './guide.js?desk=8'
+import {guide} from './guide.js?desk=9'
 import {MultiSelect,shiftOrder} from './selection.js'
-import {sessions} from './session.js?desk=8'
+import {sessions} from './session.js?desk=9'
 
 const demoName=t('Demo library','Biblioteka demo')
 const state={bank:kit(),pattern:0,slot:0,bpm:120,loop:false,name:demoName,source:'demo',track:0,patternMode:false}
@@ -85,7 +85,8 @@ function undo() {
   player.stop();disk=null;last.undo();current=last.previous
   renderAll(true)
 }
-function reload(bank,name,source) {
+function reload(bank,name,source,project) {
+  sessionStore.begin(project??(source==='demo'?'demo':null))
   player.stop()
   pickedSample=false
   history.length=0
@@ -144,7 +145,8 @@ function displayDeck(){
   const playing=pat?player.playing:!!player.previewVoice
   $('playingState').textContent=playing?'▶ PLAY':''
   $('playingState').hidden=!playing||!!job
-  $('midi').hidden=playing&&!job
+  $('readHint').hidden=playing||!!job
+  $('midi').hidden=!transfer
   const steps=bits(sequence(),8).toString(2).replaceAll('0','').length
   $('playingTime').textContent=job?(job.label||''):pat?t('Cycle ','Cykl ')+(steps*15/state.bpm).toFixed(3)+' s':monitor()?duration(monitor()).toFixed(3)+' s':'—'
   $('playingTime').title=$('playingTime').textContent
@@ -158,9 +160,21 @@ function displayDeck(){
   $('repeat').textContent=pat?t('Ptn loop','Pętla PTN'):t('Loop','Pętla')
 }
 function setMode(pat){
-  if(state.patternMode!==pat)player.stop()
-  if(pat)disk=null
+  if(state.patternMode!==pat||disk)player.stop()
+  disk=null
   state.patternMode=pat;renderSound()
+}
+function selectPane(id){
+  if(transfer||$('dialog').open)return
+  if(id==='library'){
+    if(state.patternMode||disk)setMode(false)
+  }else if((id==='sequence'||id==='editor')&&!state.patternMode)setMode(true)
+}
+function followSlot(index){
+  if(!state.bank.slots[index])return
+  state.slot=index;marks.reset([index]);$('find').value=''
+  renderList(true)
+  rememberSession()
 }
 function choosePattern(index){
   const play=player.playing
@@ -172,7 +186,7 @@ function chooseTrack(i,follow=true){
   state.track=i
   grid.querySelectorAll('[data-row]').forEach(n=>n.classList.toggle('chosen',+n.dataset.row===i))
   const slot=sequence()[part(i)]
-  if(follow&&!pickedSample&&state.bank.slots[slot])selectSlot(slot,false,true)
+  if(follow&&!pickedSample)followSlot(slot)
   renderEditor()
   rememberSession()
 }
@@ -208,7 +222,7 @@ function renderEditor(){
     const index=+e.target.value
     pickedSample=false
     changePattern(d=>{d[k]=index})
-    if(state.bank.slots[index])selectSlot(index,false,true)
+    followSlot(index)
   }
   $('editorSteps').replaceChildren(...Array.from({length:16},(_,i)=>{
     const b=button(pad(i+1,2),()=>toggleBit(k+2,i),'editorPad')
@@ -700,7 +714,7 @@ async function loadFile(file){
   modal(t('Opening library…','Otwieranie biblioteki…'),[file.name],[],()=>{})
   try{
     const b=await openBank(file)
-    reload(b,file.name.replace(/\.vlcspllib$/i,''),'disk')
+    reload(b,file.name.replace(/\.vlcspllib$/i,''),'disk',JSON.stringify([file.name,file.size,file.lastModified]))
     close();list.focus({preventScroll:true})
   }catch(e){problem(e,t('Invalid or unsupported library.','Nieprawidłowa lub nieobsługiwana biblioteka.'))}
 }
@@ -811,7 +825,6 @@ function releaseMidi(){
   device=null
   renderHeader()
 }
-$('midi').addEventListener('disconnect',()=>{if(!transfer)releaseMidi()})
 function receive(){
   if(transfer){cancelTransfer();return}
   beforeReplacing(()=>runTransfer())
@@ -857,8 +870,8 @@ function lockTransfer(locked){
   for(const b of document.querySelectorAll('#deck .titlebar button'))b.disabled=locked
   if(locked)$('midi').dataset.busy='1'
   else delete $('midi').dataset.busy
-  $('midi').querySelector('span').textContent=locked?(transfer.plan?t('Stop sending','Zatrzymaj wysyłkę'):t('Cancel download','Anuluj pobieranie')):t('Read library','Pobierz bibliotekę')
-  $('midi').title=locked?'Esc':'Ctrl+D'
+  $('midi').hidden=!locked
+  $('midi').querySelector('span').textContent=locked?(transfer.plan?t('Stop sending','Zatrzymaj wysyłkę'):t('Cancel download','Anuluj pobieranie')):''
   $('deck').setAttribute('aria-busy',locked)
 }
 function endTransfer(message,pct=0){
@@ -988,7 +1001,8 @@ function togglePlay(){
   if(bits(sequence(),8))player.play()
 }
 const controls={
-  open:()=>$('libraryFile').click(),save,midi:receive,readVolca:receive,sendVolca:confirmSend,help,switchBank:switchLibrary,
+  open:()=>$('libraryFile').click(),save,midi:cancelTransfer,readCommand:receive,readVolca:receive,disconnect:releaseMidi,
+  sendVolca:confirmSend,help,switchBank:switchLibrary,
   sampleMode:()=>setMode(false),patternMode:()=>setMode(true),
   prevPattern:()=>choosePattern(state.pattern-1),nextPattern:()=>choosePattern(state.pattern+1),
   preview:()=>state.patternMode?togglePlay():player.preview(monitor(),0,state.loop,!!disk),stop:()=>{player.stop();scopeView.resetPosition()},next:()=>advance(1),prev:()=>advance(-1),
@@ -1017,8 +1031,9 @@ $('empty').onchange=()=>{
   renderList(true);rememberSession()
   list.focus({preventScroll:true})
 }
-$('desktop').addEventListener('pointerdown',()=>{
+$('desktop').addEventListener('pointerdown',e=>{
   if(receipt){receipt=null;displayDeck()}
+  if(!e.target.closest('.edge,.titlebar button'))selectPane(e.target.closest('section')?.id)
 },true)
 $('pattern').onchange=e=>choosePattern(+e.target.value)
 function incoming(files,slot){
@@ -1071,7 +1086,11 @@ window.addEventListener('keydown',e=>{
   if(e.ctrlKey||e.metaKey){
     const action={o:controls.open,s:save,z:undo}[key]
     if(action){e.preventDefault();action()}
-  }else if(key===' '&&!e.repeat){e.preventDefault();togglePlay()}
+  }else if(key===' '&&!e.repeat){
+    e.preventDefault()
+    if(player.playing||player.previewVoice)controls.stop()
+    else controls.preview()
+  }
   else if(key==='escape')player.stop()
   else if(key==='arrowup'||key==='arrowdown'){e.preventDefault();advance(key==='arrowup'?-1:1)}
 })
@@ -1080,10 +1099,15 @@ window.addEventListener('pagehide',()=>{
   cancelTransfer();player.stop();device?.close();device=null
 })
 window.addEventListener('pageshow',e=>{if(e.persisted)renderHeader()})
-desktop(guide,scopeView.redraw)
+desktop(guide,scopeView.redraw,selectPane)
 explorer(state.bank,player,incoming,decodeFile,showFile)
 $('desktop').inert=$('windowMenu').inert=true
-const scheduleSession=await sessions(()=>({...state,changes,opened,dirty:dirty(),volume:$('vol').value,empty:$('empty').checked}),data=>{
+const sessionStore=await sessions(()=>({...state,changes,opened,dirty:dirty(),volume:$('vol').value,empty:$('empty').checked}),(data,interactive)=>{
+  if(interactive){
+    player.stop();history.length=0;current=++revision
+    disk=null;pickedSample=false;receipt=null
+    $('find').value=''
+  }
   for(const key of Object.keys(state))state[key]=data[key]
   changes=data.changes
   opened=data.opened??editOrigin(state.source==='demo'?kit():state.bank,state.source)
@@ -1092,9 +1116,10 @@ const scheduleSession=await sessions(()=>({...state,changes,opened,dirty:dirty()
   $('empty').checked=data.empty
   $('vol').value=data.volume
   $('vol').dispatchEvent(new Event('input'))
-})
+  if(interactive){renderAll(true);tempo(state.bpm);reveal('library')}
+},beforeReplacing)
 $('desktop').inert=$('windowMenu').inert=false
 renderAll(true)
 tempo(state.bpm)
-rememberSession=scheduleSession
+rememberSession=sessionStore.schedule
 animate()

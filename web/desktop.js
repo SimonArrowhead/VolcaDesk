@@ -216,8 +216,6 @@ function showMenu(target){
   if(anchor===target)return hideMenu()
   hideMenu()
   anchor=target;menu.hidden=false;anchor.setAttribute('aria-expanded','true')
-  $('readCommand').firstChild.textContent=$('midi').textContent.trim()
-  $('readCommand').lastChild.textContent=$('midi').dataset.busy?'Esc':'Ctrl+D'
   $('disconnect').hidden=!$('connectState').classList.contains('connected')||!!$('midi').dataset.busy
   menu.scrollTop=0
   const box=anchor.getBoundingClientRect()
@@ -247,7 +245,7 @@ function appearance(redraw){
   apply()
   label.append(select);$('sessionCommand').before(label)
 }
-export function desktop(guide,redraw){
+export function desktop(guide,redraw,selectPane){
   let active='deck'
   const shortcuts={F2:'library',F4:'sequence',F6:'waveform',F7:'explorer',F8:'editor'}
   area.addEventListener('reveal',e=>{
@@ -259,6 +257,7 @@ export function desktop(guide,redraw){
   function reveal(id){
     const p=panes.find(n=>n.id===id)
     change(p,'show')
+    selectPane(id)
     const list=p.node.querySelector('[role=listbox]')
     ;(list||p.node).focus({preventScroll:true})
   }
@@ -269,8 +268,6 @@ export function desktop(guide,redraw){
   dropdown.setAttribute('aria-controls','windowMenu')
   dropdown.setAttribute('aria-expanded','false')
   dropdown.onclick=()=>showMenu(dropdown)
-  $('readCommand').onclick=()=>$('midi').click()
-  $('disconnect').onclick=()=>$('midi').dispatchEvent(new Event('disconnect'))
   $('bankCommand').onclick=()=>$('switchBank').click()
   $('resetLayout').onclick=()=>layout(true)
   menu.addEventListener('dismiss',hideMenu)

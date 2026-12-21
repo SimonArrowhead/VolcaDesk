@@ -8,9 +8,9 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>VolcaDesk Web · volca sample 2</title>
   <link rel="icon" href="./VD.ico">
-  <link rel="stylesheet" href="./style.css?desk=8">
+  <link rel="stylesheet" href="./style.css?desk=9">
   <script defer src="./vendor/spark-md5.min.js"></script>
-  <script type="module" src="./app.js?desk=8"></script>
+  <script type="module" src="./app.js?desk=9"></script>
 </head>
 <body>
   <main id="desktop">
@@ -21,7 +21,8 @@
           <div class="now">
             <div class="strip"><strong id="playingName"></strong><label class="tempo"><input id="bpm" aria-label="BPM" value="120" type="number" step="1" min="40" max="240"> BPM</label></div>
             <div class="strip readLine">
-              <button id="midi" title="Ctrl+D"><span data-pl="Pobierz bibliotekę">Read library</span></button>
+              <span id="readHint"><span data-pl="Pobierz bibliotekę">Read library</span> <kbd>Ctrl+D</kbd></span>
+              <button id="midi" title="Esc" hidden><span></span></button>
               <span id="playingState"></span><span id="playingTime"></span>
             </div>
             <div id="memory"><span data-pl="Biblioteka">Library</span><div id="meter"></div><span id="storage"></span></div>
@@ -148,8 +149,9 @@
     </section>
   </main>
   <nav id="windowMenu" hidden>
-    <button id="readCommand"><span></span><span class="shortcut">Ctrl+D</span></button>
+    <button id="readCommand"><span data-pl="Pobierz bibliotekę">Read library</span><span class="shortcut">Ctrl+D</span></button>
     <button id="open"><span data-pl="Otwórz bibliotekę…">Open library…</span><span class="shortcut">Ctrl+O</span></button>
+    <button id="recentCommand" data-pl="Ostatnio otwierane…">Open recent…</button>
     <button id="save"><span data-pl="Zapisz bibliotekę">Save library</span><span class="shortcut">Ctrl+S</span></button>
     <button id="bankCommand" data-pl="Nowa biblioteka / demo…">New / demo library…</button>
     <button id="disconnect" data-pl="Rozłącz MIDI">Disconnect MIDI</button>
