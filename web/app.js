@@ -1,20 +1,29 @@
 import {rate, limit, pad, part, bits, setBit, patternName, rename, emptyBank, size, duration, ratio, pcm16, sample, openBank, saveBank} from './bank.js'
 import {kit, Player} from './sound.js?desk=4'
-import {waveform,edited,renderedWav} from './waveform.js'
-import {Volca,DeviceChanges} from './midi.js?desk=4'
+import {waveform,renderedWav} from './waveform.js?desk=8'
+import {Volca,DeviceChanges} from './midi.js?desk=8'
 import {$,el,t,pl,icon,button,hint,notify,modal,close,cancelButton,primary,ask,field,slider} from './ui.js?desk=3'
 import {desktop} from './desktop.js?desk=6'
 import {explorer} from './explorer.js?desk=7'
 
-import {guide} from './guide.js?desk=6'
+import {guide} from './guide.js?desk=8'
 import {MultiSelect,shiftOrder} from './selection.js'
-import {sessions} from './session.js'
+import {sessions} from './session.js?desk=8'
 
 const demoName=t('Demo library','Biblioteka demo')
 const state={bank:kit(),pattern:0,slot:0,bpm:120,loop:false,name:demoName,source:'demo',track:0,patternMode:false}
 const player=new Player(state, displayTransport)
 const history=[]
 let changes=new DeviceChanges()
+function editOrigin(bank,source){
+  if(source!=='disk'&&source!=='demo')return null
+  // Audio buffers are immutable, while pattern bytes are edited in place.
+  return {slots:bank.slots.map(s=>s&&({name:s.name,level:s.level,speed:s.speed,pcm:s.pcm})),
+    patterns:bank.patterns.map(p=>p.slice())}
+}
+let opened=editOrigin(state.bank,state.source),stars
+const slotNumber=i=>pad(i)+(stars.slots.includes(i)?'*':'')
+const patternNumber=i=>pad(i+1,2)+(stars.patterns.includes(i)?'*':'')
 let rememberSession=()=>{}
 let current=0, saved=0, revision=0, device=null, stepNow=-1, painting=null
 const sound=()=>state.bank.slots[state.slot]
@@ -47,7 +56,7 @@ function problem(e,context='') {
 function renderHeader() {
   if(!transfer)rememberSession()
   $('bankName').textContent=state.name+(dirty()?' *':'')
-  $('bankName').title=state.name
+  $('bankName').title=state.name+(dirty()?t(' · Not saved locally',' · Biblioteka niezapisana lokalnie'):'')
   $('switchBank').classList.toggle('dirty',dirty())
   $('undo').disabled=!history.length
   const n=size(state.bank)
@@ -57,6 +66,7 @@ function renderHeader() {
   $('memory').title=n>limit?t('Above device capacity by ','Przekroczenie pojemności o ')+((n-limit)/1e6).toFixed(6)+' MB':t('Sample memory','Pamięć sampli')
   $('meter').replaceChildren(...Array.from({length:22},(_,i)=>el('span',i<Math.ceil(n*22/limit)?'used':'')))
   const delta=changes.diff(state.bank)
+  stars=opened?changes.diff(state.bank,opened):delta
   $('sendVolca').disabled=!!transfer||n>limit||!(delta.slots.length+delta.patterns.length)
   $('sendVolca').title=n>limit?$('memory').title:$('sendVolca').disabled?t('No changes to send','Brak zmian do wysłania'):'SMP '+delta.slots.length+'  ·  PTN '+delta.patterns.length
   $('connectState').textContent=device?t('Volca connected','Volca podłączona'):t('MIDI disconnected','MIDI rozłączone')
@@ -80,6 +90,7 @@ function reload(bank,name,source) {
   pickedSample=false
   history.length=0
   changes=new DeviceChanges(source==='usb'?bank:null)
+  opened=editOrigin(bank,source)
   disk=null;state.bank=bank;state.name=name;state.source=source
   state.pattern=0;state.track=0;state.patternMode=false
   state.slot=Math.max(0,bank.slots.findIndex(Boolean))
@@ -222,6 +233,22 @@ function renderEditor(){
     return b
   }))
   paintView()
+  markTracks()
+}
+function markTracks(){
+  const old=changes.reference(200+state.pattern,opened).patterns[state.pattern]
+  const p=sequence()
+  grid.querySelectorAll('.trackNo').forEach((number,i)=>{
+    const start=part(i)
+    const changed=stars.patterns.includes(state.pattern)&&
+      p.subarray(start,part(i+1)).some((byte,j)=>old[start+j]!==byte)
+    const tab=$('trackTabs').children[i]
+    number.classList.toggle('changed',changed)
+    tab.textContent=pad(i+1,2)+(changed?'*':'')
+    const label='Track '+tab.textContent+(changed?t(' · Edited',' · Zmieniony'):'')
+    hint(number,label+' · Slot '+number.textContent+' · '+assignHint)
+    hint(tab,label)
+  })
 }
 function toggleBit(at,i){changePattern(p=>setBit(p,at,i,!(bits(p,at)&(1<<i))))}
 
@@ -317,8 +344,8 @@ function renderList(scroll=false) {
     const row=el('button','row')
     row.dataset.slot=i
     ids.push(i)
-    row.title=pad(i)+'  '+label
-    row.append(el('span','rowNumber',pad(i)+(edited(s)?'*':'')),el('span','ellipsis',label),
+    row.title=slotNumber(i)+'  '+label
+    row.append(el('span','rowNumber',slotNumber(i)),el('span','ellipsis',label),
       el('span','seconds',s?duration(s).toFixed(3)+' s':''),
       el('span','size',s?(s.pcm.byteLength/1e6).toFixed(3)+' MB':''))
     if(!s) row.classList.add('empty')
@@ -340,6 +367,7 @@ const fileEdits=new WeakMap()
 let disk=null
 const monitor=()=>disk?.data||sound()
 const scopeView=waveform({player,commit:applyWave,save,exportWav,rename:editSample,
+  slotNumber,patternNumber,
   preview:(s,offset,type)=>player.preview(s,offset,type!=='mix'&&state.loop,type==='file')})
 function showFile(file,data){
   if(transfer||$('dialog').open)return
@@ -373,7 +401,7 @@ function renderSound(){
   if(state.patternMode){
     const mask=bits(sequence(),8)
     const steps=Array.from({length:16},(_,i)=>i).filter(i=>mask&(1<<i))
-    scopeView.pattern(state,[revision,current,state.pattern,state.bpm,mask].join('/'),steps,patternName(sequence())||'—')
+    scopeView.pattern(state,[revision,current,patternNumber(state.pattern),state.bpm,mask].join('/'),steps,patternName(sequence())||'—')
   }else if(disk)scopeView.show(s,{type:'file',name:disk.file.name})
   else scopeView.show(s,{type:'slot',index:state.slot,name:caption(s)})
   displayTransport()
@@ -413,16 +441,23 @@ function changePattern(fn) {
   renderGrid()
 }
 const renameHint=t('Right-click to rename','Prawy klik zmienia nazwę')
+const patternTitle=i=>patternNumber(i)+'  '+(patternName(state.bank.patterns[i])||'Pattern '+pad(i+1,2))
+function updatePatternLabel(i){
+  const row=$('patterns').children[i],title=patternTitle(i)
+  row.firstElementChild.textContent=patternNumber(i)
+  row.title=title+' · '+renameHint
+  $('pattern').options[i].text=title
+}
 function renderGrid(){
   closeCopy()
-  const p=sequence(), options=state.bank.patterns.map((pattern,i)=>new Option(pad(i+1,2)+'  '+(patternName(pattern)||t('Pattern','Pattern')+' '+pad(i+1,2)),i))
+  const p=sequence(), options=state.bank.patterns.map((pattern,i)=>new Option(patternTitle(i),i))
   $('pattern').replaceChildren(...options)
   $('pattern').value=state.pattern
   const patternList=$('patterns'),offset=patternList.scrollTop
   patternList.replaceChildren(...state.bank.patterns.map((pattern,i)=>{
     const name=patternName(pattern)
     const b=button('',()=>{choosePattern(i);reveal('editor')},'patternName'+(i===state.pattern?' selected':'')+(name?'':' empty'))
-    b.append(el('b','',pad(i+1,2)),el('span','ellipsis',name||'—'))
+    b.append(el('b','',patternNumber(i)),el('span','ellipsis',name||'—'))
     b.title=options[i].text+' · '+renameHint
     b.oncontextmenu=e=>{e.preventDefault();if(state.pattern!==i)choosePattern(i);renamePattern()}
     return b
@@ -436,7 +471,6 @@ function renderGrid(){
       const row=el('div','track'+(p[pos+9]&16?'':' muted'))
       row.dataset.row=i;row.classList.toggle('alt',i%2===1);row.classList.toggle('chosen',i===state.track)
       const number=button(pad(index),()=>assignSelected(i),'trackNo')
-      hint(number,'Track '+pad(i+1,2)+' · '+assignHint)
       const name=button('',()=>{chooseTrack(i);reveal('editor')},'trackName')
       name.append(el('span','ellipsis',s?caption(s):'—'))
       hint(name,t('Edit track ','Edytuj track ')+(i+1)+' · '+pad(index)+' '+caption(s))
@@ -494,7 +528,11 @@ function finishPaint(abort=false){
   const {p,old,i}=painting
   painting=null
   if(abort)p.set(old)
-  else if(!old.every((n,j)=>n===p[j]))remember(()=>{state.pattern=i;state.bank.patterns[i]=old})
+  else if(!old.every((n,j)=>n===p[j])){
+    remember(()=>{state.pattern=i;state.bank.patterns[i]=old})
+    updatePatternLabel(i)
+    markTracks()
+  }
   paintView();renderSound()
 }
 const grid=$('grid')
@@ -551,7 +589,7 @@ function renamePattern(){
   input.maxLength=32;input.spellcheck=false;input.autocomplete='off'
   input.value=patternName(sequence())
   hint(input,t('Pattern name · Enter to save, Esc to cancel','Nazwa patternu · Enter zatwierdza, Esc anuluje'))
-  field.append(el('b','',pad(i+1,2)),input)
+  field.append(el('b','',patternNumber(i)),input)
   row.replaceWith(field)
   function finish(commit,focus){
     if(!field.isConnected)return
@@ -564,11 +602,9 @@ function renamePattern(){
         rename(sequence(),name)
         remember(()=>{state.pattern=i;state.bank.patterns[i]=old})
         // Keep the grid mounted when a click on another control commits the name.
-        const title=pad(i+1,2)+'  '+(name||'Pattern '+pad(i+1,2))
-        $('pattern').options[i].text=title
+        updatePatternLabel(i)
         row.lastElementChild.textContent=name||'—'
         row.classList.toggle('empty',!name)
-        row.title=title+' · '+renameHint
         renderSound()
       }
     }
@@ -826,10 +862,13 @@ function lockTransfer(locked){
   $('deck').setAttribute('aria-busy',locked)
 }
 function endTransfer(message,pct=0){
+  const transferPlan=transfer?.plan
   transfer=null
   lockTransfer(false)
   const result=receipt={message,pct}
-  renderHeader();displayDeck()
+  if(transferPlan)renderAll()
+  else renderHeader()
+  displayDeck()
   setTimeout(()=>{if(result===receipt){receipt=null;displayDeck()}},3000)
 }
 function cancelTransfer(){
@@ -1044,9 +1083,10 @@ window.addEventListener('pageshow',e=>{if(e.persisted)renderHeader()})
 desktop(guide,scopeView.redraw)
 explorer(state.bank,player,incoming,decodeFile,showFile)
 $('desktop').inert=$('windowMenu').inert=true
-const scheduleSession=await sessions(()=>({...state,changes,dirty:dirty(),volume:$('vol').value,empty:$('empty').checked}),data=>{
+const scheduleSession=await sessions(()=>({...state,changes,opened,dirty:dirty(),volume:$('vol').value,empty:$('empty').checked}),data=>{
   for(const key of Object.keys(state))state[key]=data[key]
   changes=data.changes
+  opened=data.opened??editOrigin(state.source==='demo'?kit():state.bank,state.source)
   saved=data.dirty?-1:current
   marks.reset([state.slot])
   $('empty').checked=data.empty
@@ -1054,7 +1094,7 @@ const scheduleSession=await sessions(()=>({...state,changes,dirty:dirty(),volume
   $('vol').dispatchEvent(new Event('input'))
 })
 $('desktop').inert=$('windowMenu').inert=false
-tempo(state.bpm)
 renderAll(true)
+tempo(state.bpm)
 rememberSession=scheduleSession
 animate()

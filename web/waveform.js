@@ -35,7 +35,7 @@ export async function renderedWav(s){
   return wav({pcm:pcm16(audio.getChannelData(0))})
 }
 
-export function waveform({player,commit,save,exportWav,rename,preview}){
+export function waveform({player,commit,save,exportWav,rename,preview,slotNumber,patternNumber}){
   const scope=$('scope'),canvas=$('wave'),panel=$('waveform')
   const fields=[...$('waveFields').querySelectorAll('[data-field]')]
   let s=null,source=null,first=0,span=0,draft=null,gesture=null,peak=0,playhead=0
@@ -80,7 +80,8 @@ export function waveform({player,commit,save,exportWav,rename,preview}){
     }
     const pattern=meta.type==='mix',file=meta.type==='file'
     if(!pattern){mixKey=null;clearTimeout(mixTimer);++token}
-    $('waveSource').textContent=(file?t('FILE','PLIK'):pattern?'PTN '+pad(meta.index+1,2):'SMP '+pad(meta.index))+(edited(s)?'*':'')
+    $('waveSource').textContent=file?t('FILE','PLIK')+(edited(s)?'*':''):
+      pattern?'PTN '+patternNumber(meta.index):'SMP '+slotNumber(meta.index)
     $('soundName').textContent=meta.name
     $('soundName').title=meta.name
     const convert=file&&s?.converted
