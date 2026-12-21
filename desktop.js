@@ -1,0 +1,277 @@
+import {$,el,t,hint,button} from './ui.js?desk=2'
+
+const barHeight=30, tolerance=11
+const minima={deck:[338,186],library:[300,170],explorer:[245,180],sequence:[380,305],waveform:[300,156],editor:[360,213]}
+const labels={
+  collapse:t('Roll up','Zwiń do paska'),expand:t('Restore','Rozwiń'),close:t('Close','Zamknij'),
+  view:t('View','Widok'),reset:t('Reset layout','Przywróć układ domyślny')
+}
+const clamp=(v,lo,hi)=>Math.max(lo,Math.min(v,hi))
+const overlaps=(l,r,a,b)=>Math.min(r,b)>Math.max(l,a)
+const edges={x:['l','r','t','b'],y:['t','b','l','r']}
+const area=$('desktop'), menu=$('windowMenu')
+const panes=[...area.querySelectorAll('section')].map(node=>({
+  node,id:node.id,label:t(node.dataset.en,node.dataset.title),min:minima[node.id]
+}))
+let z=1, mode, width,height, drag,custom=false
+
+function defaults(){
+  const m=width<700?4:Math.min(26,Math.round(width*.012))
+  const r=width-m,b=height-m
+  const boxes={}
+  function box(id,l,t,r,b){boxes[id]={l,t,r,b,rolled:false,hidden:false}}
+  if(mode==='wide'){
+    const c=clamp(Math.round(width*.29),350,540)
+    const x=Math.max(245+m,Math.min(Math.round(width*.30),r-c-380))
+    const y=x+c
+    const seam=b-clamp(Math.round(height*.273),218,330)
+    const mid=m+clamp(Math.round(c*.41),188,235)
+    box('explorer',m,m,x,seam)
+    box('deck',x,m,y,mid)
+    box('library',x,mid,y,seam)
+    box('sequence',y,m,r,seam)
+    box('waveform',m,seam,y,b)
+    box('editor',y,seam,r,b)
+  }else if(mode==='compact'){
+    const split=clamp(Math.round(width*.43),m+338,r-380)
+    const y=b-225
+    box('deck',m,m,split,m+190)
+    box('library',m,m+190,split,m+515)
+    box('explorer',m,m+515,split,b)
+    box('sequence',split,m,r,y-216)
+    box('editor',split,y-216,r,y)
+    box('waveform',split,y,r,b)
+  }else{
+    let y=m
+    for(const [id,h] of Object.entries({deck:195,library:345,waveform:194,sequence:455,editor:222,explorer:360})){
+      box(id,m,y,r,y+h);y+=h
+    }
+  }
+  return boxes
+}
+
+function fit(p){
+  const a=p.box
+  const w=clamp(a.r-a.l,Math.min(width,p.min[0]),width)
+  const h=clamp(a.b-a.t,p.min[1],height)
+  a.l=clamp(a.l,0,width-w);a.r=a.l+w
+  a.t=clamp(a.t,0,height-(a.rolled?barHeight:h));a.b=a.t+h
+}
+function draw(p){
+  const a=p.box
+  const style=p.node.style
+  style.left=a.l+'px';style.top=a.t+'px'
+  style.width=(a.r-a.l)+'px';style.height=(a.rolled?barHeight:a.b-a.t)+'px'
+}
+function refresh(p){
+  fit(p);draw(p)
+  p.node.hidden=p.box.hidden
+  p.node.classList.toggle('rolled',p.box.rolled)
+  hint(p.roll,p.box.rolled?labels.expand:labels.collapse)
+  p.roll.setAttribute('aria-expanded',!p.box.rolled)
+  p.task.hidden=p.box.hidden||!p.box.rolled
+  p.check.setAttribute('aria-checked',!p.box.hidden)
+}
+const key=()=>'VolcaDesk.web.layout.2.'+mode
+function save(){
+  const boxes=Object.fromEntries(panes.map(p=>[p.id,{...p.box,z:+p.node.style.zIndex}]))
+  try {localStorage.setItem(key(),JSON.stringify({width,height,boxes,custom}))}catch{}
+}
+function layout(reset=false){
+  if(drag)end(true)
+  width=area.clientWidth;height=area.clientHeight
+  mode=width>=1000?'wide':width>=745?'compact':'stack'
+  const boxes=defaults()
+  let last
+  if(!reset)try{last=JSON.parse(localStorage.getItem(key()))}catch{}
+  custom=!!last?.custom
+  for(const p of panes){
+    const s=last?.boxes?.[p.id], a=p.box=boxes[p.id]
+    if(s){
+      if(custom&&last.width>0&&last.height>0){
+        for(const e of ['l','t','r','b'])if(Number.isFinite(s[e]))
+          a[e]=Math.round(s[e]*('lr'.includes(e)?width/last.width:height/last.height))
+      }
+      a.hidden=!!s.hidden;a.rolled=!!s.rolled
+    }
+    refresh(p)
+  }
+  const order=[...panes].sort((a,b)=>(last?.boxes?.[a.id]?.z||0)-(last?.boxes?.[b.id]?.z||0))
+  z=1
+  for(const p of order)p.node.style.zIndex=++z
+  if(reset){area.parentElement.scrollTo(0,0);window.scrollTo(0,0);save()}
+}
+function focus(p){p.node.style.zIndex=++z}
+function change(p,action){
+  if(action==='roll')p.box.rolled=!p.box.rolled
+  else{
+    p.box.hidden=action==='close'
+    if(!p.box.hidden)p.box.rolled=false
+  }
+  refresh(p)
+  if(!p.box.hidden){
+    focus(p)
+    if(action==='show')p.node.scrollIntoView({block:'nearest',inline:'nearest'})
+  }
+  save()
+}
+function rect(p){return {...p.box,b:p.box.rolled?p.box.t+barHeight:p.box.b}}
+function connected(a,b){
+  return ((a.l===b.r||a.r===b.l)&&overlaps(a.t,a.b,b.t,b.b))||
+    ((a.t===b.b||a.b===b.t)&&overlaps(a.l,a.r,b.l,b.r))
+}
+// Fold in every edge sharing this continuous seam, including a T-junction.
+function seam(origin,axis,side){
+  if(!side)return []
+  const [lo,hi,start,end]=edges[axis]
+  const at=origin.a[side], group=[{...origin,side}]
+  if(drag.free)return group
+  for(const g of group)for(const item of drag.items){
+    if(item.p.box.rolled||group.some(k=>k.p===item.p))continue
+    const a=item.a, edge=a[lo]===at?lo:a[hi]===at?hi:null
+    if(edge && a[start]<=g.a[end] && a[end]>=g.a[start])group.push({...item,side:edge})
+  }
+  return group
+}
+function begin(e,p,handle=''){
+  if(e.button!==0||drag||(!handle&&e.target.closest('button')))return
+  e.preventDefault()
+  const items=panes.filter(k=>!k.box.hidden).map(k=>({p:k,a:rect(k),before:{...k.box}}))
+  const origin=items.find(k=>k.p===p)
+  const capture=e.currentTarget
+  capture.setPointerCapture(e.pointerId)
+  drag={id:e.pointerId,x:e.pageX,y:e.pageY,items,origin,handle,capture,free:e.altKey,moving:[origin]}
+  if(handle){
+    drag.xs=seam(origin,'x',handle.match(/[lr]/)?.[0])
+    drag.ys=seam(origin,'y',handle.match(/[tb]/)?.[0])
+  }else if(e.shiftKey){
+    for(const g of drag.moving)for(const item of items)
+      if(!drag.moving.includes(item)&&connected(g.a,item.a))drag.moving.push(item)
+  }
+  drag.fixed=items.filter(k=>!drag.moving.includes(k))
+  capture.classList.add('dragging')
+}
+function snap(axis,group,delta,other,resizing){
+  const [lo,hi,start,end]=edges[axis]
+  const max=axis==='x'?width:height
+  let lower=-Infinity,upper=Infinity,best=tolerance+1,correction=0
+  for(const {a,p,side} of group){
+    const min=Math.min(max,p.min[axis==='x'?0:1])
+    lower=Math.max(lower,side===hi?min-(a[hi]-a[lo]):-a[lo])
+    upper=Math.min(upper,side===lo?(a[hi]-a[lo])-min:max-a[hi])
+  }
+  const adjust=d=>{
+    if(Math.abs(d)<best&&delta+d>=lower&&delta+d<=upper){best=Math.abs(d);correction=d}
+  }
+  if(!drag.free)for(const item of group){
+    const {a,side}=item
+    for(const edge of resizing?[side]:[lo,hi]){
+      const v=a[edge]+delta
+      adjust(-v);adjust(max-v)
+      for(const k of (resizing?drag.items:drag.fixed)){
+        if(group.some(g=>g.p===k.p))continue
+        if(a[start]+other>k.a[end]+tolerance||a[end]+other<k.a[start]-tolerance)continue
+        adjust(k.a[lo]-v);adjust(k.a[hi]-v)
+      }
+    }
+  }
+  return clamp(delta+correction,lower,upper)
+}
+function move(e){
+  if(drag?.id!==e.pointerId)return
+  const d=drag,dx=Math.round(e.pageX-d.x),dy=Math.round(e.pageY-d.y)
+  if(!d.changed&&Math.max(Math.abs(dx),Math.abs(dy))<3)return
+  d.changed=true
+  if(d.handle){
+    for(const [axis,group,delta] of [['x',d.xs,dx],['y',d.ys,dy]]){
+      if(!group.length)continue
+      const diff=snap(axis,group,delta,0,true)
+      for(const {p,a,side} of group){
+        p.box[side]=a[side]+diff;draw(p)
+      }
+    }
+  }else{
+    const x=snap('x',d.moving,dx,dy,false),y=snap('y',d.moving,dy,x,false)
+    for(const {p,before} of d.moving){
+      p.box.l=before.l+x;p.box.r=before.r+x;p.box.t=before.t+y;p.box.b=before.b+y;draw(p)
+    }
+  }
+}
+function end(cancel){
+  if(!drag)return
+  const d=drag;drag=null
+  d.capture.classList.remove('dragging')
+  if(d.capture.hasPointerCapture(d.id))d.capture.releasePointerCapture(d.id)
+  if(cancel)for(const {p,before} of d.items){p.box=before;draw(p)}
+  else if(d.changed){custom=true;save()}
+}
+let anchor
+function hideMenu(){
+  menu.hidden=true;anchor?.setAttribute('aria-expanded','false');anchor=null
+}
+function showMenu(target){
+  if(anchor===target)return hideMenu()
+  hideMenu()
+  anchor=target;menu.hidden=false;anchor.setAttribute('aria-expanded','true')
+  const box=anchor.getBoundingClientRect()
+  menu.style.left=clamp(box.left,0,innerWidth-menu.offsetWidth)+'px'
+  menu.style.top=clamp(box.bottom+menu.offsetHeight<=innerHeight?box.bottom:box.top-menu.offsetHeight,0,innerHeight-menu.offsetHeight)+'px'
+  menu.querySelector('button').focus({preventScroll:true})
+}
+function menuItem(text,action){
+  const b=button(text,()=>{hideMenu();action()})
+  menu.append(b);return b
+}
+export function desktop(){
+  const dropdown=el('button','dropdown')
+  dropdown.onclick=()=>showMenu(dropdown)
+  hint(dropdown,labels.view)
+  dropdown.setAttribute('aria-expanded','false')
+  $('view').onclick=()=>showMenu($('view'))
+  for(const p of panes){
+    const header=el('div','titlebar')
+    const name=el('h2','',p.label)
+    if(p.id==='deck'){
+      header.append(dropdown)
+      const logo=el('img')
+      logo.src='./mark.svg?desk=2';logo.alt='VDESK';logo.draggable=false
+      name.replaceChildren(logo)
+    }
+    header.title=t('Drag to move · Shift moves a group · Alt ignores snapping · Double-click to roll up','Przeciągnij, aby przesunąć • Shift przesuwa grupę • Alt wyłącza przyciąganie • Dwuklik zwija')
+    header.onpointerdown=e=>begin(e,p)
+    header.ondblclick=e=>{if(!e.target.closest('button'))change(p,'roll')}
+    p.roll=button('',()=>change(p,'roll'),'roll')
+    const close=button('',()=>change(p,'close'),'close')
+    hint(close,labels.close)
+    header.append(el('div','ribs'),name,el('div','ribs'),p.roll,close)
+    p.node.prepend(header);p.node.setAttribute('aria-label',p.label)
+    p.node.addEventListener('pointerdown',()=>focus(p),true)
+    p.node.addEventListener('focusin',()=>focus(p))
+    for(const edge of ['l','r','t','b','tl','tr','bl','br']){
+      const handle=el('div','edge '+edge)
+      handle.onpointerdown=e=>begin(e,p,edge)
+      p.node.append(handle)
+    }
+    p.task=button(p.label,()=>change(p,'show'))
+    $('tasks').append(p.task)
+    p.check=menuItem(p.label,()=>change(p,p.box.hidden||p.box.rolled?'show':'close'))
+    p.check.dataset.pane=p.id
+    p.check.setAttribute('role','menuitemcheckbox')
+  }
+  menu.append(el('hr'))
+  menuItem(labels.reset,()=>layout(true)).id='resetLayout'
+  menu.append(el('hr'))
+  for(const [id,caption] of [['switchBank',t('Library…','Biblioteka…')],['midi',t('MIDI connection…','Połączenie MIDI…')],['help',t('Help','Pomoc')]]){
+    menuItem(caption,()=>$(id).click())
+  }
+  window.addEventListener('pointerdown',e=>{if(!menu.contains(e.target)&&!anchor?.contains(e.target))hideMenu()},true)
+  window.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&(drag||anchor)){e.preventDefault();e.stopImmediatePropagation();end(true);hideMenu()}
+  },true)
+  window.addEventListener('pointermove',move)
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])
+    window.addEventListener(type,e=>{if(e.pointerId===drag?.id)end(type!=='pointerup')})
+  window.addEventListener('blur',()=>{hideMenu();end(true)})
+  layout()
+  new ResizeObserver(()=>{if(width!==area.clientWidth||height!==area.clientHeight){hideMenu();layout()}}).observe(area)
+}

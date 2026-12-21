@@ -1,1 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" rx="9" fill="#ec422d"/><path stroke="#fff" stroke-width="3.1" stroke-linecap="round" d="M8 18v5m6-11v16m6-21v26m6-19v12m6-9v5"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 32">
+  <!-- The same outlines as src/Wordmark.cs. -->
+  <path fill="#979595" fill-rule="evenodd" d="M0 0H10L14 22L18 0H27L20 32H7Z
+    M29 0H46L52 5V27L46 32H29Z M38 7H41L43 9V23L41 25H38Z
+    M55 0H75V7H64V12H74V19H64V25H75V32H55Z
+    M83 0H96L101 5V10H92V7H87V12H96L101 17V27L96 32H83L78 27V22H87V25H92V20H83L78 15V5Z
+    M104 0H113V13L119 0H128L121 15L128 32H118L113 19V32H104Z"/>
+</svg>
