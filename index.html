@@ -5,27 +5,24 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#363638">
   <meta name="description" content="Explore samples, sequence beats and back up a KORG volca sample 2 in your browser. Try a built-in kit or open a local .vlcspllib.">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://countapi.mileshilliard.com/api/v1/hit/volcadesk-web-9f4b51 https://countapi.mileshilliard.com/api/v1/get/volcadesk-web-9f4b51; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://volcadesk-visitors.hillybrine128.chatgpt.site/visit; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>VolcaDesk Web · volca sample 2</title>
   <link rel="icon" href="./VD.ico">
-  <link rel="stylesheet" href="./style.css?desk=10">
+  <link rel="stylesheet" href="./style.css?desk=11">
   <script defer src="./vendor/spark-md5.min.js"></script>
-  <script type="module" src="./app.js?desk=10"></script>
+  <script type="module" src="./app.js?desk=11"></script>
 </head>
 <body>
   <main id="desktop">
+    <div id="visits" role="img" hidden>
+      <span>You are visitor number:</span>
+      <span id="visitDigits" aria-hidden="true"></span>
+    </div>
     <section id="deck" data-en="Player" data-title="Odtwarzacz">
       <div class="content">
         <div class="lcd">
           <div class="indicator">
             <div id="digits"></div>
-            <div id="visits" role="img" hidden>
-              <svg width="12" height="9" viewBox="0 0 12 9" aria-hidden="true">
-                <path d="M.7 4.5Q6 -2.7 11.3 4.5Q6 11.7 .7 4.5Z" fill="none" stroke="currentColor"/>
-                <circle cx="6" cy="4.5" r="1.6" fill="currentColor"/>
-              </svg>
-              <span id="visitDigits" aria-hidden="true"></span>
-            </div>
             <span id="mode">SAMPLE</span>
           </div>
           <div class="now">
@@ -167,6 +164,7 @@
     <button id="disconnect" data-pl="Rozłącz MIDI">Disconnect MIDI</button>
     <hr>
     <div id="panelOptions"></div>
+    <button id="visitsCommand" role="menuitemcheckbox" hidden data-pl="Licznik odwiedzin">Visitor counter</button>
     <button id="resetLayout" data-pl="Przywróć układ domyślny">Reset layout</button>
     <hr>
     <button id="sessionCommand" role="menuitemcheckbox" data-pl="Zapamiętaj sesję">Remember session</button>
