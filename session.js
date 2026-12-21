@@ -1,5 +1,5 @@
 import {check,validatePattern} from './bank.js'
-import {DeviceChanges} from './midi.js?desk=4'
+import {DeviceChanges} from './midi.js?desk=8'
 import {$,t,ask,notify} from './ui.js?desk=3'
 
 // The only durable audio storage is IndexedDB on this browser profile.

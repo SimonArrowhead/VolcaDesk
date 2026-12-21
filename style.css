@@ -212,7 +212,7 @@ hr{border:0;border-top:1px solid #aaa;border-bottom:1px solid #fff;margin:3px 4p
 #files button span+span{font:12px var(--mono)}
 #fileCount{white-space:nowrap}
 @container(max-width:365px){
-  .libHead,.row{grid-template-columns:30px minmax(0,1fr) 49px 65px;gap:2px}
+  .libHead,.row{grid-template-columns:33px minmax(0,1fr) 49px 65px;gap:2px}
   .row,.row span{font-size:11px}
   #count{display:none}
   .emptySlots{margin-right:auto}
@@ -224,8 +224,8 @@ hr{border:0;border-top:1px solid #aaa;border-bottom:1px solid #fff;margin:3px 4p
 /* Sequencer and pattern editor */
 .sequenceBody{display:grid;grid-template-columns:26% minmax(0,1fr);grid-template-rows:23px minmax(0,1fr);gap:0 6px;min-height:0}
 #patterns{display:grid;grid-template-rows:repeat(16,minmax(22px,1fr));align-content:start}
-.patternName{height:100%;gap:9px}
-.patternName b{flex:none}
+.patternName{height:100%;gap:5px}
+.patternName b{flex:none;width:3ch}
 .patternName.editing{gap:5px;outline:1px solid currentColor;outline-offset:-2px}
 #patternNameInput{background:transparent;flex:1;border:0;padding:0;outline:none;user-select:text}
 #grid{display:grid;grid-template-columns:40% repeat(4,1fr);grid-template-rows:21px repeat(10,minmax(25px,1fr));height:100%;min-height:270px;min-width:251px}
@@ -233,6 +233,9 @@ hr{border:0;border-top:1px solid #aaa;border-bottom:1px solid #fff;margin:3px 4p
 .trackName{height:100%;gap:10px;flex:1}
 #grid .trackNo{flex:none;height:100%;font:bold 13px var(--mono);color:var(--number);padding:0 3px 0 7px;background:none;border:0;box-shadow:none}
 #grid .trackNo:hover,#assignSlot:hover{outline:1px solid currentColor;outline-offset:-2px}
+#grid .trackNo{gap:0}
+#grid .trackNo::after{content:"";width:1ch}
+#grid .trackNo.changed::after{content:"*"}
 .mute{width:23px;height:100%;padding:0 4px;color:#bcbcbf}
 .muted .mute{color:var(--led)}
 .muted .trackName{opacity:.52}
@@ -280,6 +283,7 @@ hr{border:0;border-top:1px solid #aaa;border-bottom:1px solid #fff;margin:3px 4p
 #params input::-moz-range-thumb{width:5px;height:7px;background:#ededed;border:0;border-radius:0}
 #flags{flex:none;gap:3px}
 #trackTabs button,#flags button{flex:1}
+#trackTabs button{padding-inline:1px;font-variant-numeric:tabular-nums}
 #trackTabs button[aria-pressed=true]{color:var(--led);background:var(--lcd);box-shadow:none}
 @container(max-width:500px){
   .sequenceBody{grid-template-columns:23% minmax(0,1fr);gap:0 4px}

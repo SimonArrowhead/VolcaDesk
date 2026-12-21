@@ -78,13 +78,17 @@ export class DeviceChanges {
     this.known.add(id)
     this.uncertain.delete(id)
   }
-  diff(bank){
+  // An opened file is a reference for edit markers only. It never confirms device contents.
+  reference(id,opened){
+    return opened&&!this.known.has(id)?opened:this.previous
+  }
+  diff(bank,opened=null){
     const slots=[],patterns=[]
     bank.slots.forEach((s,i)=>{
-      if(this.uncertain.has(i)||!sameSample(s,this.previous.slots[i]))slots.push(i)
+      if(this.uncertain.has(i)||!sameSample(s,this.reference(i,opened).slots[i]))slots.push(i)
     })
     bank.patterns.forEach((p,i)=>{
-      if(this.uncertain.has(200+i)||!sameBytes(p,this.previous.patterns[i]))patterns.push(i)
+      if(this.uncertain.has(200+i)||!sameBytes(p,this.reference(200+i,opened).patterns[i]))patterns.push(i)
     })
     return {slots,patterns}
   }
