@@ -1,0 +1,4 @@
+CREATE TABLE visitors (
+  number INTEGER PRIMARY KEY CHECK(number BETWEEN 1 AND 9999),
+  visitor_key TEXT NOT NULL UNIQUE
+);

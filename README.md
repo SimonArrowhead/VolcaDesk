@@ -26,7 +26,9 @@ Try the demo or open a local library in your browser. Click Library for **SMP** 
 
 For USB transfers use Chrome or Edge and allow Web MIDI with SysEx. The Windows app provides automatic reconnection and driver guidance. In the browser, reconnect manually if the device disconnects.
 
-The tiny eye on the player shows an approximate visit count, capped at 9999. The hosted Web app makes one request to [CountAPI](https://countapi.mileshilliard.com/) on page load. It counts a new tab session once and only reads the total on refresh. The service sees the connection IP address. VolcaDesk sends no files, cookies, user ID or referrer with this request. Local builds skip the counter.
+Move the windows aside to reveal **You are visitor number:** and a four-digit number. The [counter](counter/) assigns one number per public IP address. A shared connection can give several people the same number. A new address can give you a different one. After 9999, new addresses see 9999 and earlier numbers stay the same.
+
+The hosted Web app makes one empty request to the [counter service](https://volcadesk-visitors.hillybrine128.chatgpt.site/) when the counter is enabled. Its database stores only a keyed digest of the connection address and the number. The request sends no files, cookies or referrer. Uncheck **Visitor counter** in the player menu to hide the background and skip future requests on that browser. Local builds skip the counter.
 
 ### Earlier changes in [0.2.70](https://github.com/SimonArrowhead/VolcaDesk/releases/tag/v0.2.70)
 

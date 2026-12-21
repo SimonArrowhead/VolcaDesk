@@ -17,7 +17,9 @@ Kliknięcie Biblioteki wybiera **SMP**, a okna patternów wybierają **PTN**. Ek
 
 Do USB użyj Chrome lub Edge i zezwól na MIDI oraz SysEx. Po rozłączeniu w przeglądarce trzeba ponownie nawiązać połączenie. Automatyczne przywracanie połączenia i wskazówki dotyczące sterowników są dostępne w wersji Windows.
 
-Licznik przy ikonie oka pokazuje przybliżoną liczbę wizyt do 9999. Przy otwarciu strony Web wysyła jedno zapytanie do [CountAPI](https://countapi.mileshilliard.com/). Nowa sesja karty zwiększa licznik, odświeżenie tylko odczytuje wynik. Usługa widzi adres IP połączenia. Zapytanie nie zawiera plików, ciasteczek, identyfikatora użytkownika ani adresu strony odsyłającej. Lokalne kopie aplikacji pomijają licznik.
+Odsuń okna, aby zobaczyć swój numer w tle. [Licznik](../counter/) przypisuje jeden numer do publicznego adresu IP. Osoby ze wspólnym adresem zobaczą ten sam numer. Po zmianie sieci można dostać inny. Licznik zatrzymuje się na 9999. Wcześniejsze numery pozostają bez zmian.
+
+Odznacz **Widok → Licznik odwiedzin**, żeby ukryć napis i cyfry. Przeglądarka zapamięta wybór. Przy włączonym liczniku strona wysyła puste zapytanie do [usługi licznika](https://volcadesk-visitors.hillybrine128.chatgpt.site/). Baza licznika przechowuje tylko skrót adresu IP wyliczony z tajnym kluczem oraz przypisany numer. Pliki, biblioteki i ciasteczka pozostają poza zapytaniem. Po ukryciu licznika strona pomija kolejne zapytania.
 
 ## Wcześniejsze zmiany w 0.2.70
 

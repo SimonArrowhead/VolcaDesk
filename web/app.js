@@ -6,7 +6,7 @@ import {$,el,t,pl,icon,button,hint,notify,modal,close,cancelButton,primary,ask,f
 import {desktop} from './desktop.js?desk=9'
 import {explorer} from './explorer.js?desk=7'
 
-import {guide} from './guide.js?desk=10'
+import {guide} from './guide.js?desk=11'
 import {MultiSelect,shiftOrder} from './selection.js'
 import {sessions} from './session.js?desk=9'
 
@@ -125,31 +125,51 @@ function ledDigit(d){
   for(let j=0;j<7;j++)n.append(el('i',mask&(1<<j)?'lit':''))
   return n
 }
-async function showVisits(){
-  // Local builds and forks never increment the public counter.
+function showVisits(){
   if(location.origin!=='https://simonarrowhead.github.io'||!/^\/VolcaDesk\/(?:index\.html)?$/.test(location.pathname))return
-  const counter=$('visits'),key='VolcaDesk.web.visit'
+  const counter=$('visits'),menu=$('visitsCommand'),key='VolcaDesk.web.visits.visible'
+  let loaded=false,request=null
   function draw(value,title){
     $('visitDigits').replaceChildren(...Array.from(value,ledDigit))
     hint(counter,title)
-    counter.hidden=false
   }
-  draw('----',t('Loading visits…','Pobieranie liczby wizyt…'))
-  try{
-    const action=sessionStorage.getItem(key)?'get':'hit'
-    sessionStorage.setItem(key,'1')
-    const response=await fetch('https://countapi.mileshilliard.com/api/v1/'+action+'/volcadesk-web-9f4b51',{
-      credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(4500)
-    })
-    if(!response.ok)throw Error()
-    const {value}=await response.json()
-    const total=typeof value==='string'&&/^\d+$/.test(value)?Number(value):value
-    if(!Number.isSafeInteger(total)||total<0)throw Error()
-    const count=Math.min(9999,total)
-    draw(String(count).padStart(4,'0'),t('Web visits','Wizyty w wersji Web')+' · '+count+(total>9999?'+':''))
-  }catch{
-    draw('----',t('Visit count unavailable','Licznik wizyt niedostępny'))
+  async function load(){
+    const controller=request=new AbortController()
+    const timer=setTimeout(()=>controller.abort(),6000)
+    draw('----',t('Loading visitor number…','Pobieranie numeru odwiedzającego…'))
+    try{
+      const response=await fetch('https://volcadesk-visitors.hillybrine128.chatgpt.site/visit',{
+        method:'POST',credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',redirect:'error',signal:controller.signal
+      })
+      if(!response.ok)throw Error()
+      const {value}=await response.json()
+      if(!Number.isSafeInteger(value)||value<1||value>9999)throw Error()
+      if(request!==controller)return
+      loaded=true
+      draw(String(value).padStart(4,'0'),t('Visitor number','Numer odwiedzającego')+' '+value)
+    }catch{
+      if(request===controller)draw('----',t('Visitor number unavailable','Numer odwiedzającego niedostępny'))
+    }finally{
+      clearTimeout(timer)
+      if(request===controller)request=null
+    }
   }
+  function display(visible){
+    counter.hidden=!visible
+    menu.setAttribute('aria-checked',String(visible))
+    if(!visible){request?.abort();request=null}
+    else if(!loaded&&!request)load()
+  }
+  menu.hidden=false
+  menu.onclick=()=>{
+    const visible=counter.hidden
+    try{localStorage.setItem(key,visible?'on':'off')}catch{}
+    display(visible)
+  }
+  window.addEventListener('storage',e=>{if(e.key===key)display(e.newValue!=='off')})
+  let visible=true
+  try{visible=localStorage.getItem(key)!=='off'}catch{}
+  display(visible)
 }
 const leds=Array.from({length:48},()=>el('span'))
 $('progress').replaceChildren(...leds)

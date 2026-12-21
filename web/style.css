@@ -112,13 +112,30 @@ hr{border:0;border-top:1px solid #aaa;border-bottom:1px solid #fff;margin:3px 4p
 .digit :nth-child(4){bottom:0}
 .digit :nth-child(7){top:45%}
 #deck{container-type:size}
-.indicator:has(#visits:not([hidden])) #digits{border:0;padding:0}
 #digits .digit{height:clamp(34px,min(9cqw,100cqh - 152px),52px)}
-#visits{display:flex;align-items:center;gap:4px;height:9px;margin:4px 0 2px}
-#visits::before,#visits::after{content:'';flex:1;height:1px;background:#535357}
-#visits svg{width:12px;height:9px;opacity:.85}
-#visitDigits{display:flex;gap:2px;opacity:.86}
-#visitDigits .digit{width:5px;height:9px}
+/* A fixed wallpaper behind the movable windows, including in the narrow stacked layout. */
+#visits{
+  position:fixed;inset:0;pointer-events:none;z-index:-1;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:min(5dvh,5vw);
+  color:#d5d4d1;font:600 clamp(13px,min(3.9vw,5dvh),50px) var(--mono);letter-spacing:.085em;
+  background:radial-gradient(ellipse at center,#28282b,#18181b 80%);
+}
+#visitDigits{display:flex;gap:min(3.5vw,5dvh);filter:drop-shadow(0 0 1vmin color-mix(in srgb,var(--led) 18%,transparent))}
+#visitDigits .digit{height:min(34vw,44dvh);--off:#382628}
+#visitDigits i:is(:nth-child(1),:nth-child(4),:nth-child(7)){
+  width:80%;left:10%;height:8.5%;
+  clip-path:polygon(0 50%,10% 0,90% 0,100% 50%,90% 100%,10% 100%);
+}
+#visitDigits i:nth-child(7){top:45.75%}
+#visitDigits i:is(:nth-child(2),:nth-child(3),:nth-child(5),:nth-child(6)){
+  width:16%;height:43.5%;
+  clip-path:polygon(50% 0,100% 10%,100% 90%,50% 100%,0 90%,0 10%);
+}
+#visitDigits i:is(:nth-child(2),:nth-child(6)){top:5.3%}
+#visitDigits i:is(:nth-child(3),:nth-child(5)){bottom:5.3%}
+[data-theme=winamp] #visits{color:#ffda82;background:radial-gradient(ellipse at center,#181b24,#080911 80%)}
+[data-theme=winamp] #visitDigits .digit{--off:#0d281d}
+#desktop:has(#visits:not([hidden]))>#view{top:89%;z-index:1}
 .now{flex:1;display:grid;gap:5px;font:12px var(--mono)}
 #playingName{font:700 clamp(13px,3.8cqw,19px) var(--mono)}
 .tempo{font-size:11px;gap:2px;flex:none}
