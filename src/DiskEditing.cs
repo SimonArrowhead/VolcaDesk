@@ -57,9 +57,8 @@ sealed partial class Desk {
         Clip=Disk=clip;
         Workspace.Explorer.FollowClip();
         Audio.SetBank(clip.Preview(clip.Edit));
-        bool focus=Workspace.Explorer.ContainsFocus;
-        preview=true;Workspace.Wave.Reveal();RefreshSound();Workspace.Explorer.Invalidate();
-        if(focus)Workspace.Explorer.Focus();
+        // Decoding may finish after the user has selected a different list.
+        preview=true;Workspace.Wave.Reveal(activate:false);RefreshSound();Workspace.Explorer.Invalidate();
     }
     void UseBank(){
         CancelOpen();

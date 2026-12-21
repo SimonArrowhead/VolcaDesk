@@ -12,7 +12,8 @@ record PanelLayout(int X,int Y,int Width,int Height,bool Visible,bool Rolled){
 }
 record DeckLayout(Appearance Theme,PanelLayout Main,PanelLayout Console,PanelLayout Patterns,PanelLayout Library,int Tempo,int Volume,int Version=0,PanelLayout? Waveform=null,
     PanelLayout? Explorer=null,string? Folder=null,bool TreeHidden=false,int TreeWidth=ExplorerWindow.DefaultTreeWidth,
-    PanelLayout? Editor=null,int Part=0,UiLanguage Language=UiLanguage.English,bool LoopPattern=true,bool AutoEditor=true){
+    PanelLayout? Editor=null,int Part=0,UiLanguage Language=UiLanguage.English,bool LoopPattern=true,bool AutoEditor=true,
+    bool ShowEmptySlots=true){
     // W 0.2.22 oba domyślne układy miały bibliotekę za oknem patternów lub pod nim.
     internal bool OldDefault()=>Patterns.X==Main.X+Main.Width && Patterns.Y==Main.Y &&
         ((Library.X==Patterns.X+Patterns.Width && Library.Y==Main.Y) ||
@@ -68,6 +69,7 @@ sealed partial class Workspace {
             return;
         }
         ApplySettings(Enum.IsDefined(state.Language)?state.Language:Language,state.Theme,state.LoopPattern,state.AutoEditor);
+        Samples.SetShowEmptySlots(state.ShowEmptySlots);
         Main.Audio.Tempo=state.Tempo;
         Main.Audio.Volume=state.Volume;
         if(state.Version==0){
@@ -113,7 +115,8 @@ sealed partial class Workspace {
         PanelLayout Panel(DeckWindow w)=>w.Remember(hiddenWithMain.Contains(w));
         var state=new DeckLayout(Theme,Panel(Main),Panel(Log),Panel(Patterns),Panel(Samples),Main.Audio.Tempo,Main.Audio.Volume,Version:1,Waveform:Panel(Wave),
             Explorer:Panel(Explorer),Folder:Explorer.Folder,TreeHidden:Explorer.TreeHidden,TreeWidth:Explorer.TreeWidth,
-            Editor:Panel(Editor),Part:Editor.Part,Language:Language,LoopPattern:Main.Audio.LoopPattern,AutoEditor:AutoEditor);
+            Editor:Panel(Editor),Part:Editor.Part,Language:Language,LoopPattern:Main.Audio.LoopPattern,AutoEditor:AutoEditor,
+            ShowEmptySlots:Samples.ShowEmptySlots);
         try{state.Write(path);}
         catch(Exception e) when(e is IOException or UnauthorizedAccessException){Log.Add("Nie udało się zapisać ustawień okien. "+e.Message);}
     }

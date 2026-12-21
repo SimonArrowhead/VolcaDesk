@@ -11,7 +11,7 @@ sealed class DeskApplication:WindowsFormsApplicationBase {
     protected override void OnCreateMainForm(){
         var desk=create();
         MainForm=desk;
-        desk.Shown+=(_,_)=>desk.QueueLibrary(CommandLineArgs);
+        desk.Shown+=async (_,_)=>await desk.StartLibraries(CommandLineArgs);
     }
     protected override void OnStartupNextInstance(StartupNextInstanceEventArgs e){
         e.BringToForeground=true;
@@ -71,7 +71,7 @@ sealed partial class Desk {
         var choice=ShowPrompt(page);
         return choice==open || (choice==save && SaveBank());
     }
-    internal async Task OpenBank(string? path=null){
+    internal async Task OpenBank(string? path=null,bool restore=false){
         if(!CanOpenLibrary)return;
         if(path==null){
             using var dialog=new OpenFileDialog{
@@ -83,7 +83,8 @@ sealed partial class Desk {
             path=dialog.FileName;
         }
         var previous=pending;
-        if(!CanOpenLibrary || !ConfirmLibrary(path) || !CanOpenLibrary || pending!=previous)return;
+        if(restore && (previous!=null || Disk!=null))return;
+        if(!CanOpenLibrary || (!restore && !ConfirmLibrary(path)) || !CanOpenLibrary || pending!=previous)return;
         CancelOpen();
         using var cts=importCancel=new();
         openingLibrary=true;
@@ -95,6 +96,10 @@ sealed partial class Desk {
                 bank=await Task.Run(()=>Library.OpenFile(path),cts.Token).WaitAsync(TimeSpan.FromSeconds(15),cts.Token);
             }catch(OperationCanceledException) when(cts.IsCancellationRequested){return;}
             catch(Exception e) when(BankCopies.FileError(e) || e is TimeoutException){
+                if(restore){
+                    if(!cts.IsCancellationRequested)Log(T("Nie otwarto ostatniej biblioteki.")+" "+Path.GetFileName(path));
+                    return;
+                }
                 if(!cts.IsCancellationRequested)AudioNotice("Nie otwarto biblioteki",Path.GetFileName(path)+"\n\n"+
                     T(e is TimeoutException?"Dysk nie odpowiedział na czas.":"Sprawdź, czy plik jest dostępny i zawiera pełną bibliotekę volca sample 2."));
                 return;
@@ -108,7 +113,7 @@ sealed partial class Desk {
             preview=error=false;
             UpdateInfo(new(216,"OTWARTO",Path.GetFileName(path),bank.Used,bank.Size));
             CheckWorkerRelease(openingFile:true);
-            Workspace.Samples.Reveal();
+            if(!restore)Workspace.Samples.Reveal();
         }finally{
             if(importCancel==cts){
                 importCancel=null;openingLibrary=false;ImportProgress="";

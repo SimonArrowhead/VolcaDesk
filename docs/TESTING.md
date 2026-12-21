@@ -16,7 +16,14 @@ On a Windows 11 PC with the KORG USB-MIDI driver, the Volca was visible over USB
 
 After a transfer from 0.2.69, the 0.2.70 reader checked all 200 slots and read 16 stored patterns. It read each of the 13 occupied slots twice. Every pair of headers and audio buffers matched. The saved library also matched the download when reopened. This checks repeatability. It can't tell whether the sounds matched the original files before transfer.
 
-## Offline tests for 0.2.70
+## Tests for 0.2.75
+
+- [Recent libraries](../tests/OpenLibraryTests.cs) covers startup, file associations, missing files, the five-entry limit and clearing the list without deleting files.
+- [Slot filtering](../tests/SlotFilterTests.cs), [playback](../tests/PlayerTests.cs) and [Waveform](../tests/WaveTests.cs) cover original slot numbers, single-click preview, silent selection and the shared playback controls.
+- [Built-in help](../tests/GuideTests.cs) checks the active window and localized guide. The Windows suite uses generated sounds and simulated MIDI for these tests.
+- In the Web beta, three Edge restarts verified local project recovery, remembered edits and clearing sessions. Separate tests exercised 30 browser profiles, concurrent tabs, drag and drop, automatic SMP/PTN selection and a folder with 640 test files. Browser transfer tests for this update used simulated MIDI.
+
+## Earlier offline tests for 0.2.70
 
 - [Quick step editing](../tests/PatternSelectionTests.cs) checks all 160 grid squares at three sizes, toggling hits during playback, switching steps off without erasing hits, group edits, drag cancellation and undo. Empty patterns leave the Library selection and scroll position alone.
 - [Opening a library](../tests/OpenLibraryTests.cs) checks the menu, Explorer, a second launch from Windows, paths with spaces and Unicode, pending changes and invalid files. [Update checks](../tests/UpdateTests.cs) exercise beta version ordering, offline release notes and the About dialog.

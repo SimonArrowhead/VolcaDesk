@@ -397,6 +397,7 @@ static partial class Tests {
                     start.Workspace.CheckTaskbarReturn();
                     start.Close();
                 }
+                SlotFilterTests(args.FirstOrDefault());
                 PromptTests(args.FirstOrDefault());
                 UploadRecoveryTests();
                 UpdateTests();
@@ -405,6 +406,7 @@ static partial class Tests {
                 PatternDropTests(args.FirstOrDefault());
                 MultiSelectionTests(args.FirstOrDefault());
                 LanguageTests(args.FirstOrDefault());
+                GuideTests(args.FirstOrDefault());
                 StartLayoutTests(args.FirstOrDefault());
                 PatternImportTests(args.FirstOrDefault());
                 RenameTests(args.FirstOrDefault());

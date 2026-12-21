@@ -25,7 +25,8 @@ static partial class Tests {
                     samples.Top==form.Bottom && samples.Left==form.Left && samples.Right==form.Right &&
                     files.Bottom==p.Bottom && samples.Bottom==p.Bottom && wave.Top==samples.Bottom &&
                     wave.Left==files.Left && wave.Right==e.Left && e.Top==p.Bottom && e.Left==p.Left &&
-                    e.Right==p.Right && e.Bottom==wave.Bottom,"Szczeliny w układzie startowym "+area);
+                    e.Right==p.Right && e.Bottom==wave.Bottom,"Szczeliny w układzie startowym "+area+
+                    string.Join(" ",panels.Select(w=>$"{w.GetType().Name} {w.Bounds} min {w.MinimumSize} DPI {w.DeviceDpi}")));
             }
             Library.Check(files.Width==608 && files.TreeWidth==157 && form.Size==new Size(464,189) &&
                 p.Size==new Size(651,742) && samples.Size==new Size(464,553) &&

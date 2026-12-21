@@ -231,13 +231,36 @@ sealed partial class Desk {
 }
 
 sealed partial class SampleWindow {
-    const int SendId=202;
-    Rectangle SendButton=>new(W-186,H-29,164,22);
+    const int SendId=202,EmptySlotsId=203;
+    bool CompactFooter=>W<500;
+    Rectangle SendButton=>CompactFooter?new(W-127,H-29,105,22):new(W-186,H-29,164,22);
+    Rectangle ReadButton=>CompactFooter?new(SendButton.Left-104,H-29,99,22):new(SendButton.Left-125,H-29,120,22);
+    Rectangle EmptySlotsButton=>new(13,H-29,Math.Min(157,ReadButton.Left-74),22);
+    void DrawSlotFilter(int used){
+        var r=EmptySlotsButton;
+        int x=r.X,y=r.Y+4;
+        Box(x,y,14,14,ShowEmptySlots?Colors.Selection:white);
+        Rim(x,y,14,14,hover==EmptySlotsId?FrameText:edge,hover==EmptySlotsId?FrameText:edge);
+        if(ShowEmptySlots){
+            for(int j=0;j<4;j++)Box(x+2+j,y+6+j,2,2,Colors.Highlight);
+            for(int j=0;j<7;j++)Box(x+5+j,y+9-j,2,2,Colors.Highlight);
+        }
+        Label(T("Pokaż puste sloty"),x+17,r.Y,r.Width-17,r.Height,r.Width<130?11:12,FrameText);
+        Label($"{used} / 200",r.Right,r.Y,ReadButton.Left-r.Right-4,r.Height,11,FrameText,true,true);
+    }
+    bool ReadyToRead=>Workspace.Main.CanOrganize && !Workspace.Main.WaitingToSend;
     // Odstęp nad i pod przyciskiem po 4 px wewnątrz ramki okna.
     protected override int PanelBottom=>SendButton.Top-4;
     bool ReadyToSend=>Workspace.Main.WaitingToSend || Workspace.Main.CanRequestSend();
-    int SendAction(int x,int y)=>SendButton.Contains(x,y) && ReadyToSend?SendId:0;
+    int SendAction(int x,int y)=>EmptySlotsButton.Contains(x,y)?EmptySlotsId:
+        ReadButton.Contains(x,y) && ReadyToRead?ReceiveId:
+        SendButton.Contains(x,y) && ReadyToSend?SendId:0;
     void DrawSendButton(){
+        var read=ReadButton;
+        int offset=down==ReceiveId && hover==ReceiveId?1:0;
+        Button(ReceiveId,read.X,read.Y,read.Width,read.Height);
+        Label(T("Pobierz z Volki"),read.X+offset,read.Y+offset,read.Width,read.Height,CompactFooter?11:12,
+            ReadyToRead?ink:0x747478,true,false,1);
         var r=SendButton;
         bool enabled=ReadyToSend,pressed=down==SendId && hover==SendId;
         Button(SendId,r.X,r.Y,r.Width,r.Height);
@@ -253,6 +276,10 @@ sealed partial class SampleWindow {
             color=text;
         }
         int shift=pressed?1:0;
+        if(CompactFooter){
+            Label(T(Workspace.Main.SendCaption),r.X+shift,r.Y+shift,r.Width,r.Height,11,color,true,false,1);
+            return;
+        }
         int x=r.X+16+shift,y=r.Y+5+shift;
         for(int i=0;i<5;i++)Box(x-i,y+i,2*i+1,1,color);
         Box(x-1,y+5,3,4,color);

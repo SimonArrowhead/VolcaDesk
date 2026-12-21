@@ -137,6 +137,7 @@ sealed partial class Desk {
     internal void AddBankItems(ContextMenuStrip menu){
         var receive=new ToolStripMenuItem();
         var open=new ToolStripMenuItem("&Otwórz bibliotekę…",null,(_,_)=>_=OpenBank()){ShortcutKeyDisplayString="Ctrl+O"};
+        var recent=new ToolStripMenuItem("Ostatnio otwierane");
         var save=new ToolStripMenuItem{ShortcutKeyDisplayString="Ctrl+S"};
         var saveAs=new ToolStripMenuItem("Zapisz &jako…",null,(_,_)=>SaveBank(true)){ShortcutKeyDisplayString="Ctrl+Shift+S"};
         bool cancel=false;
@@ -146,6 +147,7 @@ sealed partial class Desk {
             receive.ShortcutKeyDisplayString=cancel?"Esc":"Ctrl+D";
             receive.Enabled=!Importing && !WritingAudio;
             open.Enabled=CanOpenLibrary;
+            PopulateRecent(recent);
             save.Text=T(PreviousBank?"&Zapisz poprzednią bibliotekę":workingPath==null?"&Zapisz bibliotekę…":"&Zapisz bibliotekę");
             save.ToolTipText=workingPath??T("Utwórz plik biblioteki .vlcspllib");
             saveAs.Enabled=save.Enabled=CanSave;
@@ -156,7 +158,7 @@ sealed partial class Desk {
             else if(!InProgress)_=Transfer(true);
         };
         save.Click+=(_,_)=>SaveBank();
-        menu.Items.Add(receive);menu.Items.Add(open);menu.Items.Add(save);menu.Items.Add(saveAs);
+        menu.Items.Add(receive);menu.Items.Add(open);menu.Items.Add(recent);menu.Items.Add(save);menu.Items.Add(saveAs);
     }
     internal static string ModeName(PlayMode mode)=>mode switch{
         PlayMode.Once=>"Jeden sampel",PlayMode.ToEnd=>"Do końca listy",PlayMode.RepeatOne=>"Pętla sampla",

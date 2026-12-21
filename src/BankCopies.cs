@@ -192,6 +192,7 @@ sealed partial class Desk {
     void AttachFile(Library? bank,string? path){
         savedBank=bank;
         workingPath=currentCopy=path;
+        if(path!=null)RememberLibraryPath(path);
     }
     Library? checkingCopy;
     bool comparing=>checkingCopy!=null && checkingCopy==pending;

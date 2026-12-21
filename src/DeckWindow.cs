@@ -4,9 +4,11 @@ namespace VolcaDesk;
 abstract partial class DeckWindow:Form {
     static readonly Icon? Logo=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
     internal static readonly Rectangle MenuButton=new(9,7,20,18);
+    internal static readonly Rectangle GuideButton=new(32,7,20,18);
     protected const int ScrollId=-1;
     const int TitleId=-2,RollId=-3,MinimizeId=-4,CloseId=-5,MenuId=-6,ResizeId=-7;
-    const int ReceiveId=-8,CancelId=-9;
+    protected const int ReceiveId=-8;
+    const int CancelId=-9,GuideId=-10;
     bool EmptyPanel=>this is SampleWindow {Bank:null} or PatternWindow {Bank:null} ||
         this is PatternEditor && Workspace.Patterns.Bank==null ||
         this is WaveWindow && Workspace.Samples.Bank==null && Workspace.Main.Disk==null;
@@ -81,6 +83,12 @@ abstract partial class DeckWindow:Form {
         }
     }
     internal Size SizeAt(float scale)=>new((int)Math.Round(Design.Width*scale),(int)Math.Round(Design.Height*scale));
+    protected override void OnDpiChanged(DpiChangedEventArgs e){
+        // The skin scales to the physical client rectangle. WinForms scaling
+        // individual panels again would break seams when crossing monitors.
+        e.Cancel=true;
+        base.OnDpiChanged(e);
+    }
     internal int DisplayLimit(int width)=>(int)Math.Round(Math.Max(width,MinimumSize.Width)*(double)Design.Height/Design.Width);
     protected override void SetBoundsCore(int x,int y,int width,int height,BoundsSpecified specified){
         // Po przyciągnięciu krawędzi znamy ostateczną szerokość ekranika.
@@ -149,6 +157,7 @@ abstract partial class DeckWindow:Form {
                 _=Workspace.Main.Transfer(true);
                 return true;
             case Keys.Control|Keys.D0:Workspace.Arrange();return true;
+            case Keys.F1:Workspace.OpenGuide(this);return true;
             case Keys.F2:Workspace.Samples.Reveal();return true;
             case Keys.F4:Workspace.Patterns.Reveal();return true;
             case Keys.F5:Workspace.Log.Reveal();return true;
@@ -178,6 +187,7 @@ abstract partial class DeckWindow:Form {
         if(y<29 || RolledUp){
             if(y>=6 && y<26){
                 if(HasMenu && MenuButton.Contains(x,y))return MenuId;
+                if(IsMain && GuideButton.Contains(x,y))return GuideId;
                 if(x>=W-29 && x<W-9)return CloseId;
                 if(x>=W-52 && x<W-32)return IsMain?MinimizeId:RollId;
             }
@@ -191,9 +201,8 @@ abstract partial class DeckWindow:Form {
         down=hover=Hit(e.Location);
         // Drugie kliknięcie w przycisk nie może anulować właśnie rozpoczętego odbioru.
         if(e.Clicks==2 && down is ReceiveId or CancelId){down=0;return;}
-        if(e.Clicks==2 && down>0 && down<=200 && this is (SampleWindow {Bank:not null} or PatternWindow)){
-            int row=down;down=0;RunAction(row);Workspace.Main.PlaySound();return;
-        }
+        // Pierwsze puszczenie myszy już wybrało wiersz. Dwuklik nie uruchamia drugiego odsłuchu.
+        if(e.Clicks==2 && down is >0 and <=200 && this is (SampleWindow or PatternWindow)){down=0;return;}
         grab=PointToScreen(e.Location);start=Bounds;
         if(down==TitleId)Workspace.BeginMove(this);
         if(down==ResizeId){
@@ -247,6 +256,7 @@ abstract partial class DeckWindow:Form {
                 case RollId:ToggleRoll();break;
                 case MinimizeId:WindowState=FormWindowState.Minimized;break;
                 case MenuId:ShowPanelMenu();break;
+                case GuideId:Workspace.OpenGuide(this);break;
                 case ReceiveId:case CancelId:_=Workspace.Main.Transfer(true);break;
                 case >0:RunAction(action);break;
             }

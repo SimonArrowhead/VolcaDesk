@@ -10,8 +10,9 @@ sealed partial class Workspace {
         Main.Mouse(19,16,pump:false);
         Library.Check(menu.Visible && !menu.Items.Cast<ToolStripItem>().Any(i=>i.Text?.Replace("&","").Contains("Porównaj")==true),
             "W menu pozostało ręczne porównanie kopii");
-        Library.Check(menu.Items[1].Text==T("&Otwórz bibliotekę…") && menu.Items[3].Text==T("Zapisz &jako…") &&
-            menu.Items[4] is ToolStripSeparator && menu.Items[2].ToolTipText==Main.CopyPath,"Polecenia zapisu lub ścieżka rozpoznanej kopii");
+        Library.Check(menu.Items[1].Text==T("&Otwórz bibliotekę…") && menu.Items[2].Text==T("Ostatnio otwierane") &&
+            menu.Items[4].Text==T("Zapisz &jako…") && menu.Items[5] is ToolStripSeparator &&
+            menu.Items[3].ToolTipText==Main.CopyPath,"Polecenia zapisu lub ścieżka rozpoznanej kopii");
         menu.Close();Application.DoEvents();
     }
 }
@@ -130,6 +131,7 @@ static partial class Tests {
             foreach(var path in new[]{first,latest,moved,other})File.Delete(path);
             if(Directory.Exists(folder)){
                 foreach(string link in Directory.EnumerateFiles(folder,"*.txt"))File.Delete(link);
+                File.Delete(Path.Combine(folder,"recent.json"));
                 Directory.Delete(folder);
             }
             dir.Delete();

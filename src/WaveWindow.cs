@@ -22,7 +22,8 @@ sealed partial class WaveWindow {
         Appearance.Winamp=>PlotColors.Winamp,_=>PlotColors.ClassicPlot
     };
     const int ScrubId=1,StartId=2,EndId=3,SpeedId=4,LevelId=5,UndoId=6,ResetId=7,ExportId=8,
-        MinusId=9,PlusId=10,SaveId=11,LeftHandle=12,RightHandle=13;
+        MinusId=9,PlusId=10,SaveId=11,LeftHandle=12,RightHandle=13,
+        PreviousId=14,PlayId=15,NextId=16;
     const int LeftEdge=19;
     int TopEdge=>Disk!=null?77:57;
     int RightEdge=>W-20;
@@ -72,6 +73,7 @@ sealed partial class WaveWindow {
         }
     }
     Rectangle ControlBounds(int id){
+        if(id is >=PreviousId and <=NextId)return new(W-(shownPattern?181:260)+34*(id-PreviousId),H-26,32,19);
         if(id==SaveId)return new(W-155,H-26,75,19);
         if(id<=LevelId)return new(15+(id-StartId)*FieldWidth,ControlsTop,FieldWidth-3,32);
         if(Disk!=null && id<=ExportId){
@@ -86,6 +88,28 @@ sealed partial class WaveWindow {
         var r=ControlBounds(id);
         Button(id,r.X,r.Y,r.Width,r.Height);
         Label(T(caption),r.X,r.Y,r.Width,r.Height,11,enabled?ink:0x797979,true,false,1);
+    }
+    bool CanTransport(int id)=>Player.CanListen && shownIndex>=0 && (id!=PlayId || frames>0);
+    void TransportButtons(Playhead head){
+        for(int id=PreviousId;id<=NextId;id++){
+            var r=ControlBounds(id);
+            Button(id,r.X,r.Y,r.Width,r.Height);
+            int shift=down==id && hover==id?1:0;
+            int x=r.X+r.Width/2+shift,y=r.Y+r.Height/2+shift;
+            int color=CanTransport(id)?IsWinamp?0x232b3b:0x303134:0x85878a;
+            using var brush=new SolidBrush(C(color));
+            void Triangle(int start,int width)=>Canvas.FillPolygon(brush,
+                new Point[]{new(start,y-5),new(start+width,y),new(start,y+5)});
+            if(id==PlayId){
+                if(head.State==Transport.Playing){
+                    Box(x-4,y-5,3,10,color);Box(x+1,y-5,3,10,color);
+                }else Triangle(x-4,9);
+            }else{
+                int dir=id==PreviousId?-1:1;
+                Triangle(x-dir*7,dir*6);Triangle(x,dir*6);
+                Box(x+dir*7-1,y-5,2,10,color);
+            }
+        }
     }
     void Field(int id,string label,string value){
         var r=ControlBounds(id);
@@ -113,9 +137,10 @@ sealed partial class WaveWindow {
         var title=NameArea;
         Label(name,title.X,title.Y,title.Width,title.Height,14,FrameText,true,true);
         if(frames==0){
-            Panel(13,54,W-26,H-70,IsVolca?ListColors.Background:screen);
-            Label(T(h.Pattern?"Brak aktywnych kroków":"Wybierz zajęty slot w Bibliotece"),20,55,W-40,H-74,14,
+            Panel(13,54,W-26,H-84,IsVolca?ListColors.Background:screen);
+            Label(T(h.Pattern?"Brak aktywnych kroków":"Wybierz zajęty slot w Bibliotece"),20,55,W-40,H-86,14,
                 IsVolca?ListColors.Text:IsWinamp?phosphor:white,true,true,1);
+            TransportButtons(h);
             return;
         }
         var range=h.Pattern?new SampleEdit(0,frames,65535,16384):draft??Range(h.Index);
@@ -203,8 +228,12 @@ sealed partial class WaveWindow {
             Key(SaveId,"Zapisz");
         }
         if(Disk!=null)Key(ExportId,"WAV dla Volki…");
+        TransportButtons(h);
         Key(MinusId,"−",span<frames);Key(PlusId,"+",span>Math.Min(16,frames));
         string hint=hover switch{
+            PreviousId=>"Poprzedni (Z)",
+            PlayId=>h.State==Transport.Playing?"Pauza (Spacja)":"Odtwórz (Spacja)",
+            NextId=>"Następny (B)",
             StartId or EndId=>"Przeciągnij lub użyj kółka   •   Shift = 4× wolniej",
             LeftHandle or RightHandle=>"Shift + przeciąganie = 4× wolniej   •   Shift + kółko = lewo / prawo",
             SpeedId or LevelId=>"Shift = dokładniej   •   Dwuklik = przywróć",
@@ -216,8 +245,8 @@ sealed partial class WaveWindow {
             ScrubId=>$"{cursor/rate:0.0000} s   {T("Kółko = zoom   Shift + kółko = w lewo / w prawo")}",
             _=>$"{cursor/rate:0.0000} s    •    ZOOM {frames/(double)span:0.#}×"
         };
-        if(h.Pattern && hover!=ScrubId)
+        if(h.Pattern && hover!=ScrubId && hover is not (>=PreviousId and <=NextId))
             hint=$"{T("MIKS")}  •  {rate/1000} kHz  •  {Cycle(h)}  •  {hint}";
-        Label(T(hint),14,H-26,W-(h.Pattern?94:173),20,h.Pattern?12:11,FrameText,true,true);
+        Label(T(hint),14,H-26,ControlBounds(PreviousId).Left-18,20,h.Pattern?12:11,FrameText,true,true);
     }
 }

@@ -71,6 +71,8 @@ sealed class DeckCheck:CheckBox {
     protected override void OnPaint(PaintEventArgs e){
         int d=LogicalToDeviceUnits(14),y=(Height-d)/2;
         var g=e.Graphics;
+        // ButtonBase może użyć bufora po innym polu. Zamaluj także obszar za tekstem.
+        using(var surface=new SolidBrush(BackColor))g.FillRectangle(surface,ClientRectangle);
         using var bg=new SolidBrush(Checked?skin.Action:skin.Stripe);
         g.FillRectangle(bg,1,y,d,d);
         ControlPaint.DrawBorder(g,new Rectangle(1,y,d,d),Checked?skin.Accent:skin.Muted,ButtonBorderStyle.Solid);
@@ -160,7 +162,7 @@ abstract class SkinnedDialog:Form {
         StartPosition=FormStartPosition.CenterParent;
         DoubleBuffered=ResizeRedraw=true;
         BackColor=Skin.Body;ForeColor=Skin.Text;
-        close=new DeckKey(Skin,close:true){TabStop=false,AccessibleName=closeLabel,Anchor=AnchorStyles.Top|AnchorStyles.Right};
+        close=new DeckKey(Skin,close:true){TabStop=false,AccessibleName=closeLabel};
         close.Click+=(_,_)=>Close();
     }
     protected void SetTitle(string caption){
@@ -179,6 +181,10 @@ abstract class SkinnedDialog:Form {
             ClientSize=new(width,height);
         }
         close.Bounds=new(ClientSize.Width-U(31),U(7),U(21),U(19));
+    }
+    protected override void OnLayout(LayoutEventArgs e){
+        base.OnLayout(e);
+        if(close?.Parent==this)close.Bounds=new(ClientSize.Width-U(31),U(7),U(21),U(19));
     }
     // Proste formularze projektujemy względem wnętrza w jednostkach 96 DPI.
     protected void Frame(string caption,bool resize=false){

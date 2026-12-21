@@ -51,7 +51,10 @@ sealed partial class SampleWindow {
             if(dir!=0){ScrollTo(First+dir);nextScroll=Environment.TickCount64+110;}
         }
         int row=base.HitBody(x,y);
-        return row is >0 and <=200?row-1:-1;
+        if(row is >0 and <=200)return row-1;
+        if(!ShowEmptySlots && dragSlot<0 && x>=17 && x<W-40 && y>=59 && y<RowsBottom &&
+            First+(y-59)/20>=Count)return Bank.Slots.FindIndex(s=>s.Pcm.Length==0);
+        return -1;
     }
     protected override void OnDragEnter(DragEventArgs e)=>OnDragOver(e);
     protected override void OnDragOver(DragEventArgs e){

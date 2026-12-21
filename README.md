@@ -2,15 +2,31 @@
 
 A Windows sample librarian and pattern editor for the **KORG volca sample 2**. Listen to a whole beat on your PC, swap the kick without losing the rhythm, and see exactly what will change before you send anything back.
 
-**[Download the Windows x64 installer](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.70/VolcaDesk-0.2.70-beta-win-x64-Setup.exe)** · **[Download the portable ZIP](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.70/VolcaDesk-0.2.70-beta-win-x64-Portable.zip)** · [Release notes and checksums](https://github.com/SimonArrowhead/VolcaDesk/releases/tag/v0.2.70) · [Instrukcja po polsku](docs/INSTRUKCJA-PL.md)
+**[Launch Web beta](https://simonarrowhead.github.io/VolcaDesk/?lang=en)** · **[Download the Windows x64 installer](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.75/VolcaDesk-0.2.75-beta-win-x64-Setup.exe)** · **[Download the portable ZIP](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.75/VolcaDesk-0.2.75-beta-win-x64-Portable.zip)** · [Release notes and checksums](https://github.com/SimonArrowhead/VolcaDesk/releases/tag/v0.2.75) · [Instrukcja po polsku](docs/INSTRUKCJA-PL.md)
 
-> **0.2.70 beta** · Save a separate copy of your library before sending changes to the Volca.
+> **0.2.75 beta** · Save a separate copy of your library before sending changes to the Volca.
 
 ![VolcaDesk showing the file browser, library, 16-step pattern grid, waveform and track editor](docs/volcadesk.png)
 
 Both screenshots use generated sounds and a simulated instrument. The folders are made up too.
 
-## What's changed since the last public beta (0.2.65)?
+## What's changed since 0.2.70?
+
+**Pick up where you left off.** VolcaDesk reopens your last saved library on startup. Double-clicking another file opens that one instead. The player menu’s **Open recent** lists up to five files. Clearing the list leaves your files on disk.
+
+**Audition samples with one click.** Click a recording in Library to hear it. Selecting a group, dragging samples or choosing a pattern stays silent. Try **Previous**, **Play/Pause** and **Next** in Waveform to compare sounds.
+
+**Find recordings faster.** Turn off **Show empty slots** to keep just the recorded sounds with their original slot numbers. The setting persists. **Read from Volca** now sits beside **Send to Volca**.
+
+**Get help in the active window.** Press **F1** for instructions in five languages. The release also fixes overlapping labels in Settings and pattern import, keeps keyboard focus on lists when a waveform loads, and improves snapping across monitors with different scaling.
+
+### [VolcaDesk Web beta](https://simonarrowhead.github.io/VolcaDesk/?lang=en)
+
+Try the demo or open a local library in your browser. Click Library for **SMP** or a pattern panel for **PTN**. With **Remember session** on, the same browser profile can restore your edits and up to five recent projects. Save a separate file with **Ctrl+S** before clearing site data. Audio and library files stay on your machine.
+
+For USB transfers use Chrome or Edge and allow Web MIDI with SysEx. The Windows app provides automatic reconnection and driver guidance. In the browser, reconnect manually if the device disconnects.
+
+### Earlier changes in [0.2.70](https://github.com/SimonArrowhead/VolcaDesk/releases/tag/v0.2.70)
 
 **Edit the beat right on the track list.** In **Patterns and tracks** (F4), left-click a square to add or remove a hit. Right-click to skip that step across the whole pattern. Right-click again and the hits come back. Drag along a row to change several steps, even during playback. One **Ctrl+Z** undoes the whole drag.
 
@@ -78,12 +94,14 @@ I get why you might hesitate to run a random EXE, especially one made this way. 
 1. On Windows x64, run the installer or unzip the entire portable package and launch **VolcaDesk.exe**. Keep **VolcaPort.exe** beside it. Both downloads are unsigned and include the .NET 10 runtime. MIDI drivers and FFmpeg are separate.
 2. **Without hardware**, open Explorer with **F7** and drag a sound into the Library. A mono 16-bit PCM WAV at 31,250 Hz works directly. For conversion of other formats, put [FFmpeg and ffprobe](https://ffmpeg.org/download.html) on your PATH. Open Pattern Editor with **F8** and try the example under the MIDI import menu.
 3. **With hardware**, connect one volca sample 2 by USB. Stop the sequencer. Press **Ctrl+D** to read the stored library, then **Ctrl+Shift+S** in the Library to save a separate .vlcspllib copy. Keep your original backups. The download covers the 200 sample slots and 16 stored patterns. Unsaved knob positions and computer-only project notes are outside that copy.
-4. Click a sample to see its waveform. Click a square in the track grid to change a hit. For more controls, click the pattern name or the track's sample name to open the editor. The local mix approximates the hardware. Effects and Motion can sound different, and the preview tempo stays on the PC.
+4. Click a sample to hear it and see its waveform. Click a square in the track grid to change a hit. For more controls, click the pattern name or the track's sample name to open the editor. The local mix approximates the hardware. Effects and Motion can sound different, and the preview tempo stays on the PC.
 
 ### Shortcuts that matter
 
 | Keys | What happens |
 | --- | --- |
+| F1 | Help for the active window. |
+| Ctrl+Shift+↑ / ↓ / Home / End | Extend the selection in Library or Explorer while keeping earlier rows. |
 | Ctrl+O | Open a saved library from the player. In Explorer this picks a folder. |
 | Ctrl+click / Shift+click / Ctrl+A | Toggle a row, select a range or select all. Works in Explorer, Library, Patterns and Tracks, and on the track numbers in Pattern Editor. Ctrl+Shift+click adds another range. |
 | Ctrl+↑ / Ctrl+↓ | Move the selection one row, keeping gaps. Explorer remembers the order for playback and import in each folder until you quit. This leaves filenames alone. |
@@ -111,7 +129,7 @@ Use a Windows x64 desktop with the .NET 10 SDK and .NET Framework 4.x. The SDK c
 ```powershell
 git clone https://github.com/SimonArrowhead/VolcaDesk.git
 Set-Location VolcaDesk
-git checkout v0.2.70
+git checkout v0.2.75
 dotnet build .\src -c Release
 dotnet run --project .\tests -c Release
 dotnet run --project .\src -c Release
@@ -119,7 +137,7 @@ dotnet run --project .\src -c Release
 
 The tests open desktop windows and use generated data with simulated MIDI. [Build the installer and portable ZIP](docs/BUILD.md) from the same source, or inspect [the MIDI helper](src/Transport/PortHost.cs), [USB recovery](src/MidiRecovery.cs) and [device write code](src/UploadProtocol.cs) first.
 
-To compare a download or a rebuild, use the [SHA-256 list](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.70/SHA256SUMS.txt) for this release. There's also an [MD5 list](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.70/MD5SUMS.txt) for older tools. [Verification instructions](installer/README.md) include the tool versions I used.
+To compare a download or a rebuild, use the [SHA-256 list](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.75/SHA256SUMS.txt) for this release. There's also an [MD5 list](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.75/MD5SUMS.txt) for older tools. [Verification instructions](installer/README.md) include the tool versions I used.
 
 ## What's in this repository
 

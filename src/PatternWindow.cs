@@ -150,7 +150,11 @@ sealed partial class PatternWindow:DeckWindow {
         base.OnMouseCaptureChanged(e);
     }
     protected override void RunAction(int action){
-        if(action<=16)MarkPattern(action-1,SelectionKeys());
+        if(action<=16){
+            // Wybór patternu nie przejmuje odtwarzania poprzedniego sampla.
+            if(Workspace.Main.Audio.Head.State!=Transport.Stopped)Workspace.Main.StopAudio();
+            MarkPattern(action-1,SelectionKeys());
+        }
         else MarkTrack(action-17,SelectionKeys());
     }
     protected override void DrawBody(){

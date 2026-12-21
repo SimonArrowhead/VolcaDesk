@@ -101,6 +101,9 @@ static partial class Tests {
             Library.Check(Order().SequenceEqual(paths) && files.ActiveNumber==1,"Blokada na końcu listy nie dodaje operacji");
             files.ClickFile(2,Keys.Control);
             Library.Check(files.SelectedPaths.SequenceEqual([paths[0],paths[3]]),"Ctrl wyłącza pozycję");
+            files.ClickFile(0);files.ClickFile(3,Keys.Control);files.Press(Keys.Control|Keys.Shift|Keys.End);
+            Until(()=>!form.OpeningAudio);
+            Library.Check(files.SelectedPaths.SequenceEqual([paths[0],paths[3],paths[4]]),"Ctrl+Shift+End w plikach");
             files.Press(Keys.Control|Keys.A);
             Library.Check(files.SelectedPaths.SequenceEqual(paths),"Ctrl+A w plikach");
             files.ClickFile(2);files.ClickFile(0,Keys.Shift);Until(()=>!form.OpeningAudio);
@@ -167,6 +170,8 @@ static partial class Tests {
             Library.Check(samples.SelectedSlots.SequenceEqual([4,5]),"Shift i cofnięcie końca zakresu");
             samples.ClickSlot(1,Keys.Control);samples.ClickSlot(5,Keys.Control);
             Library.Check(samples.SelectedSlots.SequenceEqual([1,4]),"Ctrl w Bibliotece");
+            samples.ClickSlot(0);samples.ClickSlot(4,Keys.Control);samples.Press(Keys.Control|Keys.Shift|Keys.Down);
+            Library.Check(samples.SelectedSlots.SequenceEqual([0,4,5]),"Ctrl+Shift+Down w Bibliotece");
             samples.Press(Keys.Control|Keys.A);
             Library.Check(samples.SelectedSlots.Length==9 && !samples.SelectedSlots.Contains(3),"Wszystkie zajęte sloty");
             samples.ClickSlot(0);samples.ClickSlot(2,Keys.Shift);

@@ -1,10 +1,23 @@
-# VolcaDesk 0.2.70 beta | volca sample 2
+# VolcaDesk 0.2.75 beta | volca sample 2
 
 VolcaDesk to edytor sampli i patternów dla Windows. Przez USB odczytuje 200 slotów i 16 zapisanych patternów z volca sample 2. Bibliotekę możesz zapisać na komputerze w pliku .vlcspllib. Zmienione sample i patterny wyślesz do Volki razem lub osobno.
 
-**[Pobierz instalator](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.70/VolcaDesk-0.2.70-beta-win-x64-Setup.exe)** · **[Pobierz ZIP](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.70/VolcaDesk-0.2.70-beta-win-x64-Portable.zip)** · [Opis wydania i sumy kontrolne](https://github.com/SimonArrowhead/VolcaDesk/releases/tag/v0.2.70)
+**[Pobierz instalator](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.75/VolcaDesk-0.2.75-beta-win-x64-Setup.exe)** · **[Pobierz ZIP](https://github.com/SimonArrowhead/VolcaDesk/releases/download/v0.2.75/VolcaDesk-0.2.75-beta-win-x64-Portable.zip)** · [Opis wydania i sumy kontrolne](https://github.com/SimonArrowhead/VolcaDesk/releases/tag/v0.2.75)
 
-## Co się zmieniło od publicznej wersji 0.2.65
+## Co się zmieniło od publicznej wersji 0.2.70
+
+- Przy starcie program otwiera ostatni plik biblioteki. Dwuklik w plik w Windows ma pierwszeństwo. Pod strzałką odtwarzacza wybierz **Ostatnio otwierane**, aby wrócić do jednej z pięciu bibliotek albo wyczyścić listę. Pliki pozostaną na dysku.
+- Kliknięcie sampla uruchamia odsłuch. Zaznaczanie grupy, przeciąganie i wybór patternu pozostają ciche. W Waveform wybierzesz poprzednią lub następną pozycję, włączysz odtwarzanie i pauzę.
+- W Bibliotece możesz ukryć puste sloty z zachowaniem numeracji i wybrać **Pobierz z Volki** obok **Wyślij do Volki**.
+- F1 otwiera pomoc dla aktywnego okna. Ctrl+Shift ze strzałkami, Home lub End rozszerza zaznaczenie w Bibliotece i Eksploratorze. Poprawiono też czytelność pól wyboru, obsługę klawiatury po wczytaniu pliku i dopasowanie okien na monitorach z różną skalą.
+
+## [VolcaDesk Web beta](https://simonarrowhead.github.io/VolcaDesk/?lang=pl)
+
+Kliknięcie Biblioteki wybiera **SMP**, a okna patternów wybierają **PTN**. Ekranik przypomina o skrócie **Ctrl+D**. Opcja **Zapamiętaj sesję** przywraca pracę po ponownym uruchomieniu w tym samym profilu. **Ostatnio otwierane** pokazuje do pięciu projektów. Pliki pozostają lokalnie. Przed wyczyszczeniem danych witryny zapisz kopię przez **Ctrl+S**.
+
+Do USB użyj Chrome lub Edge i zezwól na MIDI oraz SysEx. Po rozłączeniu w przeglądarce trzeba ponownie nawiązać połączenie. Automatyczne przywracanie połączenia i wskazówki dotyczące sterowników są dostępne w wersji Windows.
+
+## Wcześniejsze zmiany w 0.2.70
 
 - W **Patternach i trackach** klikaj bezpośrednio na siatce. Lewy przycisk zmienia uderzenie, prawy wyłącza lub przywraca krok dla całego patternu. Ctrl+Z cofa całe przeciągnięcie.
 - Wybranie pustego patternu lub nieużywanego tracku zachowuje zaznaczenie i pozycję listy sampli.
@@ -14,7 +27,7 @@ VolcaDesk to edytor sampli i patternów dla Windows. Przez USB odczytuje 200 slo
 
 ## Instalacja na Windows x64
 
-1. Zapisz pracę i zamknij poprzednią wersję VolcaDesk. Uruchom `VolcaDesk-0.2.70-beta-win-x64-Setup.exe`. To wersja beta bez podpisu cyfrowego.
+1. Zapisz pracę i zamknij poprzednią wersję VolcaDesk. Uruchom `VolcaDesk-0.2.75-beta-win-x64-Setup.exe`. To wersja beta bez podpisu cyfrowego.
 2. Instalator podpowiada język interfejsu Windows. Możesz wybrać inny język przed rozpoczęciem instalacji. Przy braku dopasowania domyślny jest angielski.
 3. Potwierdź folder i wybierz, czy chcesz skrót na pulpicie. Aplikację znajdziesz też w menu Start.
 4. Na ostatnim ekranie domyślnie zaznaczone są **Uruchom aplikację VolcaDesk** oraz **Ustaw VolcaDesk jako domyślną aplikację dla .vlcspllib**. Każdą opcję możesz odznaczyć. Aby otwierać biblioteki dwuklikiem, po kliknięciu **Zakończ** potwierdź wybór VolcaDesk w ustawieniach Windows. Jeżeli widzisz ogólną listę, wyszukaj rozszerzenie `.vlcspllib`.
@@ -41,8 +54,8 @@ Przycisk **Windows Update** otwiera ustawienia systemu. Wybierz **Sprawdź aktua
 Przed uruchomieniem instalatora lub rozpakowaniem ZIP-a porównaj jego sumę z wierszem o tej samej nazwie w `SHA256SUMS.txt` z zaufanego wydania. W PowerShell w folderze pobranych plików wykonaj polecenie dla wybranej paczki.
 
 ```powershell
-Get-FileHash .\VolcaDesk-0.2.70-beta-win-x64-Setup.exe -Algorithm SHA256
-Get-FileHash .\VolcaDesk-0.2.70-beta-win-x64-Portable.zip -Algorithm SHA256
+Get-FileHash .\VolcaDesk-0.2.75-beta-win-x64-Setup.exe -Algorithm SHA256
+Get-FileHash .\VolcaDesk-0.2.75-beta-win-x64-Portable.zip -Algorithm SHA256
 ```
 
 Wielkość liter w wyniku nie ma znaczenia. Jeśli wartości są różne, wstrzymaj uruchomienie i sprawdź wersję oraz źródło pliku. Dla zgodności ze starszymi narzędziami dołączamy też `MD5SUMS.txt`. W poleceniu można wtedy zastąpić `SHA256` przez `MD5`. Samo porównanie sum nie potwierdza tożsamości autora ani bezpieczeństwa kodu. [Dokumentacja Get-FileHash](https://learn.microsoft.com/powershell/module/microsoft.powershell.utility/get-filehash).

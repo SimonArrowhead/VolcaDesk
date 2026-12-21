@@ -18,8 +18,9 @@ abstract class ListWindow(string title,int titleWidth,int width,int height,int t
         if(y<top || y>=RowsBottom)return 0;
         if(x>=W-39 && x<W-15 && Last>0)return ScrollId;
         int row=(y-top)/line;
-        return this is SampleWindow && x>=17 && x<W-40 && row<Rows && First+row<Count?First+row+1:0;
+        return x>=17 && x<W-40 && row<Rows && First+row<Count?RowAction(First+row):0;
     }
+    protected virtual int RowAction(int row)=>0;
     double ScrollPosition(int y)=>(y-top-10)*Last/(double)(RowsBottom-20-top);
     protected override void StartScroll(int y){
         double pos=ScrollPosition(y);
@@ -98,60 +99,97 @@ sealed partial class SampleWindow:ListWindow {
         slotMenu.Show(this,e.Location);
         Invalidate();
     }
-    protected override int Count=>Bank?.Slots.Count??0;
+    // Pozycja na ekranie jest indeksem wiersza. Zaznaczenie, edycja i MIDI używają numeru slotu.
+    int[] visibleSlots=[];
+    internal bool ShowEmptySlots {get;private set;}=true;
+    protected override int Count=>visibleSlots.Length;
+    protected override int RowAction(int row)=>visibleSlots[row]+1;
+    int RowOf(int slot)=>Array.BinarySearch(visibleSlots,slot);
+    void RefreshRows(){
+        visibleSlots=Bank==null?[]:Enumerable.Range(0,Bank.Slots.Count)
+            .Where(i=>ShowEmptySlots || Bank.Slots[i].Pcm.Length>0).ToArray();
+        ScrollTo(First);
+    }
+    internal void SetShowEmptySlots(bool show){
+        if(ShowEmptySlots==show)return;
+        int top=Count>0?visibleSlots[First]:0;
+        ShowEmptySlots=show;
+        RefreshRows();
+        int row=RowOf(top);
+        ScrollTo(row>=0?row:~row);
+        if(!show && marks.Count>0){
+            var selected=SelectedSlots;
+            if(selected.Length>1)marks.Set(selected,Selection);
+            else marks.Single(selected.Length==1?selected[0]:-1);
+        }
+        ShowSelection();
+    }
     internal void SetBank(Library bank){
         UpdateBank(bank);marks.Single(-1);ScrollTo(0);
     }
     internal void UpdateBank(Library bank){
         if(slotMenu.Visible)slotMenu.Close();
-        menuSlot=-1;Bank=bank;Invalidate();
+        menuSlot=-1;Bank=bank;RefreshRows();
     }
     internal void ShowSlot(int index){
+        int row=RowOf(index);
+        if(row<0)return;
         Reveal();
-        SelectRow(index,openWave:false);ScrollTo(index-Rows/2);
+        SelectRow(index,openWave:false);ScrollTo(row-Rows/2);
     }
     internal void Follow(int index,bool playback=false){
-        if(playback && marks.Pinned || index==Selection && !marks.Pinned)return;
+        if(playback && marks.Pinned || index==Selection && !marks.Pinned || index>=0 && RowOf(index)<0)return;
         marks.Single(index);
         ShowSelection();
     }
     void SelectRow(int index,bool openWave=true){
-        if(Bank==null)return;
-        Follow(Math.Clamp(index,0,Count-1));
+        if(Bank==null || RowOf(index)<0)return;
+        Follow(index);
         Workspace.Main.SelectSound(false,Selection);
         if(openWave && Workspace.Main.CanListen && !Workspace.Wave.Visible && Bank.Slots[Selection].Pcm.Length>0)
             Workspace.Wave.Reveal(activate:false);
     }
     protected override bool ProcessCmdKey(ref Message msg,Keys key){
+        int row=Selection<0?-1:RowOf(Selection);
+        int At(int position)=>Count==0?-1:visibleSlots[Math.Clamp(position,0,Count-1)];
+        if(Bank!=null && marks.Extend(key,Count,(pos,keys)=>MarkRow(At(pos),keys),row))return true;
         if(Bank!=null)switch(key){
             case Keys.Control|Keys.Z:Workspace.Main.UndoLibrary();return true;
             case Keys.Control|Keys.A:
-                marks.Set(Enumerable.Range(0,Count).Where(i=>Bank.Slots[i].Pcm.Length>0),Selection);
+                marks.Set(visibleSlots.Where(i=>Bank.Slots[i].Pcm.Length>0),Selection);
                 Invalidate();return true;
-            case Keys.Shift|Keys.Up:MarkRow(Selection-1,Keys.Shift);return true;
-            case Keys.Shift|Keys.Down:MarkRow(Selection+1,Keys.Shift);return true;
-            case Keys.Shift|Keys.Home:MarkRow(0,Keys.Shift);return true;
-            case Keys.Shift|Keys.End:MarkRow(Count-1,Keys.Shift);return true;
             case Keys.Delete:DeleteSelection();return true;
             case Keys.Control|Keys.Up:Workspace.Main.ShiftSlots(SelectedSlots,Selection,-1);return true;
             case Keys.Control|Keys.Down:Workspace.Main.ShiftSlots(SelectedSlots,Selection,1);return true;
-            case Keys.Up:SelectRow(Selection-1);return true;
-            case Keys.Down:SelectRow(Selection+1);return true;
-            case Keys.Home:SelectRow(0);return true;
-            case Keys.End:SelectRow(Count-1);return true;
-            case Keys.Enter:SelectRow(Selection<0?Bank.Slots.FindIndex(s=>s.Pcm.Length>0):Selection);Workspace.Main.PlaySound();return true;
+            case Keys.Up:SelectRow(At(row-1));return true;
+            case Keys.Down:SelectRow(At(row+1));return true;
+            case Keys.Home:SelectRow(At(0));return true;
+            case Keys.End:SelectRow(At(Count-1));return true;
+            case Keys.Enter:
+                if(Count==0)return true;
+                SelectRow(Selection<0?Bank.Slots.FindIndex(s=>s.Pcm.Length>0):Selection);
+                if(Selection>=0)Workspace.Main.PlaySound();
+                return true;
         }
         return base.ProcessCmdKey(ref msg,key);
     }
     protected override void RunAction(int action){
         if(action==SendId)_=Workspace.Main.SendChanges();
-        else MarkRow(action-1,SelectionKeys());
+        else if(action==EmptySlotsId)SetShowEmptySlots(!ShowEmptySlots);
+        else{
+            int slot=action-1;
+            var keys=SelectionKeys();
+            MarkRow(slot,keys);
+            if(keys==Keys.None && Selection==slot && Bank!.Slots[slot].Pcm.Length>0)
+                Workspace.Main.PlaySound();
+        }
     }
-    protected override void DrawRow(int index,int y){
+    protected override void DrawRow(int row,int y){
+        int index=visibleSlots[row];
         var s=Bank!.Slots[index];
         bool empty=s.Pcm.Length==0,active=marks.Contains(index) && (!empty || marks.Count==1);
         int color=active?Colors.Highlight:empty?Colors.Muted:Colors.Text;
-        RowBackground(Colors,18,y,W-60,20,index,active,slotMenu.Visible?index==menuSlot:hover==index+1);
+        RowBackground(Colors,18,y,W-60,20,row,active,slotMenu.Visible?index==menuSlot:hover==index+1);
         if(index==dropSlot)Rim(18,y,W-60,20,IsWinamp?gold:Colors.Number,IsWinamp?gold:Colors.Number);
         string flag=Workspace.Wave.IsEdited(index)?"*":"";
         Label($"{index:000}{flag}",21,y,43,20,14,active?Colors.Highlight:empty?Colors.Muted:Colors.Number,true,true);
@@ -168,7 +206,6 @@ sealed partial class SampleWindow:ListWindow {
             return;
         }
         Label(T("SLOT"),19,30,44,22,11,FrameText,true);
-        Label(T("SAMPEL"),65,30,W-276,22,11,FrameText,true);
         Label(T("CZAS"),W-210,30,73,22,11,FrameText,true,false,2);
         Label(T("ROZMIAR"),W-138,30,94,22,11,FrameText,true,false,2);
         DrawRows();
@@ -176,12 +213,12 @@ sealed partial class SampleWindow:ListWindow {
         string info=Workspace.Main.Importing?Workspace.Main.ImportProgress:
             dropSlot>=0 && dropCount>1?$"{T("SLOT")}  {dropSlot:000}   × {dropCount}":
             dropSlot>=0?(dragSlot>=0?$"{T("ZAMIEŃ")}  {dragSlot:000}  ↔  {dropSlot:000}":$"{T("SLOT")}  {dropSlot:000}"):
-            Bank.OverLimit?DeviceCapacity.Excess(Bank.Size,language:Workspace.Language):
+            Bank.OverLimit?$"+{DeviceCapacity.Megabytes(Bank.Size-DiskClip.Limit)} MB":
             Workspace.Main.WaitingToSend?$"{T(sendStatus)}   {Workspace.Main.SendWaitSeconds} s":
             sendStatus.Length>0?sendStatus:
-            marks.Count>1?$"{T("Zaznaczono")}  {SelectedSlots.Length}  •  Ctrl+↑/↓":
-            hover is >0 and <=200?$"{T("Zamień")}   Ctrl + ↑ / ↓":$"{T("BIBLIOTEKA")}   {Bank.Used} / 200";
-        Label(T(info),13,SendButton.Y,W-205,SendButton.Height,12,Bank.OverLimit?(IsWinamp?gold:0x94151b):FrameText,true,true);
+            marks.Count>1?$"{T("Zaznaczono")}  {SelectedSlots.Length}":"SAMPEL";
+        Label(T(info),65,30,W-276,22,11,Bank.OverLimit?(IsWinamp?gold:0x94151b):FrameText,true);
+        DrawSlotFilter(Bank.Used);
         DrawSendButton();
     }
 }

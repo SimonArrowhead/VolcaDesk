@@ -3,6 +3,14 @@ using System.IO.Compression;
 namespace VolcaDesk;
 
 sealed partial class Workspace {
+    internal void ClickRecent(string? path){
+        Main.Mouse(19,16,pump:false);
+        var recent=menu.Items.OfType<ToolStripMenuItem>().Single(i=>i.Text==T("Ostatnio otwierane"));
+        Library.Check(recent.Enabled && recent.DropDownItems.Count==Main.RecentLibraries.Count+2,"Menu ostatnich");
+        var item=recent.DropDownItems.OfType<ToolStripMenuItem>().Single(i=>
+            path==null?i.Text==T("Wyczyść listę"):i.ToolTipText==path);
+        menu.Close();item.PerformClick();Application.DoEvents();
+    }
     internal void ClickOpenLibrary(){
         Main.Mouse(19,16,pump:false);
         var item=menu.Items.OfType<ToolStripMenuItem>().Single(i=>i.ShortcutKeyDisplayString=="Ctrl+O");
@@ -12,6 +20,68 @@ sealed partial class Workspace {
 }
 
 static partial class Tests {
+    static void RecentTests(string folder,string a,string b,Library bank){
+        string history=Path.Combine(folder,"recent");
+        Library.Check(new BankCopies{Folder=history}.Remember(bank,a),"Wpis z poprzedniej wersji");
+        int questions=0;
+        bool cancel=false;
+        Desk Start(params string[] args){
+            var form=new Desk{History={Folder=history},ProbeUsb=(_,_)=>null,OpenPort=_=>throw new Exception("MIDI"),
+                ShowPrompt=page=>{questions++;return cancel?page.Cancel:page.Primary!;}};
+            form.Show();Application.DoEvents();
+            var t=form.StartLibraries(args);
+            Until(()=>t.IsCompleted);t.GetAwaiter().GetResult();
+            return form;
+        }
+        using(var form=Start()){
+            Library.Check(questions==0 && form.CopyPath==a,"Automatyczny start z wcześniejszej wersji");
+            var task=form.OpenBank(b);Until(()=>task.IsCompleted);task.GetAwaiter().GetResult();
+            Library.Check(form.RecentLibraries.SequenceEqual([b,a]),"Kolejność bibliotek");
+            cancel=true;form.Workspace.ClickRecent(a);
+            Library.Check(form.CopyPath==b && form.RecentLibraries[0]==b,"Anulowanie otwarcia");
+            cancel=false;form.Workspace.ClickRecent(a);
+            Until(()=>form.CopyPath==a);
+            Library.Check(form.RecentLibraries.SequenceEqual([a,b]),"Bez duplikatów");
+            form.Close();
+        }
+        questions=0;
+        using(var form=Start(b)){
+            Until(()=>form.CopyPath==b);
+            Library.Check(questions==1,"Plik z Windows ma pierwszeństwo");
+            form.Close();
+        }
+        questions=0;
+        using(var form=Start()){
+            Library.Check(form.CopyPath==b && questions==0,"Ostatnio otwarty plik po restarcie");
+            form.Workspace.ClickRecent(null);
+            form.Close();
+        }
+        using(var form=Start()){
+            Library.Check(form.PendingBank==null && form.RecentLibraries.Count==0 && File.Exists(a) && File.Exists(b),
+                "Wyczyszczenie listy bez skasowania plików lub przywrócenia starszego indeksu");
+            form.Close();
+        }
+        var files=Enumerable.Range(1,6).Select(i=>Path.Combine(history,$"Test {i}.vlcspllib")).ToArray();
+        using(var form=Start()){
+            foreach(var file in files){
+                File.Copy(a,file);
+                var open=form.OpenBank(file);
+                Until(()=>open.IsCompleted);open.GetAwaiter().GetResult();
+            }
+            Library.Check(form.RecentLibraries.SequenceEqual(files.Reverse().Take(5)),"Pięć ostatnich ścieżek");
+            form.Close();
+        }
+        File.Delete(files[^1]);
+        questions=0;
+        using(var form=Start()){
+            Library.Check(form.PendingBank==null && questions==0 && form.RecentLibraries.Count==5,
+                "Brak ostatniego pliku przy starcie nie otwiera starszej biblioteki ani monitu");
+            form.Workspace.ClickRecent(files[^2]);
+            Until(()=>form.CopyPath==files[^2]);
+            form.Close();
+        }
+        Console.WriteLine("OK recent libraries, migration, menu, cancel, restart, shell priority, clear without deleting files");
+    }
     static Process RunShellTest(string path){
         var start=new ProcessStartInfo("dotnet"){UseShellExecute=false,CreateNoWindow=true};
         start.ArgumentList.Add(typeof(Tests).Assembly.Location);
@@ -56,6 +126,7 @@ static partial class Tests {
             bank.Save(a);
             var other=bank.Changed(0,bank.Slots[0] with{Name="Snare",Level=21000,Speed=8000});
             other.Save(b);
+            RecentTests(dir.FullName,a,b,bank);
             File.Copy(a,bad);
             using(var zip=ZipFile.Open(bad,ZipArchiveMode.Update)){
                 using var last=zip.GetEntry("Prog_015.prog_bin")!.Open();

@@ -122,6 +122,7 @@ sealed partial class ExplorerWindow:DeckWindow {
         if(Folder!="" && Directory.GetParent(Folder) is {} parent)Browse(parent.FullName);
     }
     protected override bool ProcessCmdKey(ref Message msg,Keys key){
+        if(marks.Extend(key,files.Length,MarkFile))return true;
         switch(key){
             case Keys.Back:ParentFolder();return true;
             case Keys.Enter:Open(marks.Current,true);return true;
@@ -132,10 +133,6 @@ sealed partial class ExplorerWindow:DeckWindow {
                 if(!listing)marks.Set(Enumerable.Range(0,files.Length).Where(i=>!files[i].IsLibrary),marks.Current);
                 Invalidate();return true;
             case Keys.Delete:if(!listing && marks.Count>0 && !LibrarySelected)Player.DeleteFiles(marks.Rows.Select(i=>files[i]).ToArray());return true;
-            case Keys.Shift|Keys.Up:MarkFile(marks.Current-1,Keys.Shift);return true;
-            case Keys.Shift|Keys.Down:MarkFile(marks.Current+1,Keys.Shift);return true;
-            case Keys.Shift|Keys.Home:MarkFile(0,Keys.Shift);return true;
-            case Keys.Shift|Keys.End:MarkFile(files.Length-1,Keys.Shift);return true;
             case Keys.Up:StepFile(-1);return true;
             case Keys.Down:StepFile(1);return true;
             case Keys.Home:Open(0,false,false);return true;

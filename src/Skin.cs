@@ -115,7 +115,7 @@ abstract partial class DeckWindow {
         }
         Box(5,5,W-10,22,titleColor);
         int middle=W/2;
-        int titleLeft=HasMenu?MenuButton.Right+7:10;
+        int titleLeft=IsMain?GuideButton.Right+7:HasMenu?MenuButton.Right+7:10;
         Stripe(titleLeft,11,middle-TitleWidth/2-titleLeft);
         Stripe(middle+TitleWidth/2,11,W-59-middle-TitleWidth/2);
         if(HasMenu){
@@ -123,7 +123,12 @@ abstract partial class DeckWindow {
             Button(MenuId,button.X,button.Y,button.Width,button.Height);
             for(int i=0;i<5;i++)Box(button.X+5+i,button.Y+7+i,10-2*i,1,ink);
         }
-        if(IsMain)Wordmark.Draw(g,new RectangleF(W/2f-32,8,64,16));
+        if(IsMain){
+            var help=GuideButton;
+            Button(GuideId,help.X,help.Y,help.Width,help.Height);
+            Label("?",help.Left,help.Top-1,help.Width,help.Height,14,ink,true,false,1);
+            Wordmark.Draw(g,new RectangleF(W/2f-32,8,64,16));
+        }
         else{
             if(IsWinamp)Label(T(Title),middle-TitleWidth/2+1,5,TitleWidth,23,13,0x000000,true,false,1);
             Label(T(Title),middle-TitleWidth/2,4,TitleWidth,23,13,FrameText,true,false,1);

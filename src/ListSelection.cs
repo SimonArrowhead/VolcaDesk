@@ -9,6 +9,17 @@ sealed class ListSelection {
     internal int Count=>rows.Count;
     internal IEnumerable<int> Rows=>rows;
     internal bool Contains(int index)=>rows.Contains(index);
+    internal bool Extend(Keys key,int count,Action<int,Keys> mark,int? visibleRow=null){
+        if(!key.HasFlag(Keys.Shift) || key.HasFlag(Keys.Alt))return false;
+        int row=visibleRow??Current;
+        int target=(key&Keys.KeyCode) switch{
+            Keys.Up=>row-1,Keys.Down=>row+1,Keys.Home=>0,Keys.End=>count-1,
+            _=>int.MinValue
+        };
+        if(target==int.MinValue)return false;
+        if(count>0)mark(target,key&Keys.Modifiers);
+        return true;
+    }
     // Oczekuje posortowanych wierszy. Zacznij od krawędzi w kierunku ruchu.
     internal static (int From,int To)[] ShiftPairs(int[] rows,int direction,int count){
         if(rows.Length==0 || direction is not (-1 or 1) || rows[0]+direction<0 || rows[^1]+direction>=count)return [];
@@ -54,18 +65,18 @@ sealed partial class SampleWindow {
     internal int[] SelectedSlots=>Bank==null?[]:marks.Rows.Where(i=>Bank.Slots[i].Pcm.Length>0).ToArray();
     internal void SelectSlots(int[] indices,int focus){
         if(indices.Length>1)marks.Set(indices,focus);
-        else marks.Single(focus);
+        else marks.Single(RowOf(focus)>=0?focus:-1);
         ShowSelection();
     }
     void ShowSelection(){
-        if(Selection>=0 && (Selection<First || Selection>=First+Rows))ScrollTo(Selection-Rows/2);
+        int row=RowOf(Selection);
+        if(row>=0 && (row<First || row>=First+Rows))ScrollTo(row-Rows/2);
         else Invalidate();
     }
     void MarkRow(int index,Keys keys){
-        if(Bank==null)return;
-        index=Math.Clamp(index,0,Count-1);
+        if(Bank==null || RowOf(index)<0)return;
         if(keys==Keys.None){SelectRow(index);return;}
-        marks.Change(index,keys);
+        marks.Change(index,keys,i=>ShowEmptySlots || Bank.Slots[i].Pcm.Length>0);
         ShowSelection();
     }
     void DeleteSelection()=>Workspace.Main.DeleteSlots(SelectedSlots);

@@ -18,7 +18,7 @@ static partial class Tests {
                 start.Close();
             }
             File.WriteAllText(ini,"[Setup]\r\nLanguage=es\r\n");
-            using var form=new Desk(Read()){LayoutPath=path,ProbeUsb=(_,_)=>null,OpenPort=_=>Music()};
+            using var form=new Desk(Read()){LayoutPath=path,ProbeUsb=(_,_)=>null,OpenPort=_=>Music(),OpenAudio=()=>new OutputStub()};
             form.Show();Application.DoEvents();
             var ws=form.Workspace;
             ws.CheckLanguage("Ver","Descargar biblioteca","Ajustes…","BIBLIOTECA");

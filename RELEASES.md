@@ -1,5 +1,73 @@
 # VolcaDesk release notes
 
+## 0.2.75
+
+### Changes
+
+- On launch, VolcaDesk opens the last local library. A file opened from Windows takes priority. Open recent lists up to five libraries and lets you clear the list without deleting files.
+- Click a sample to hear it. Selecting a group, dragging samples or choosing a pattern stays silent. Waveform now has Previous, Play/Pause and Next controls.
+- Hide empty slots in Library without renumbering recordings. VolcaDesk remembers your choice. Read from Volca is next to Send to Volca.
+- Press F1 for help with the active window in any of the five languages. Use Ctrl+Shift with arrows, Home or End to extend a selection in Library or Explorer.
+- Fixed overlapping checkbox labels in Settings and pattern import. Loading a waveform keeps keyboard focus on the list. Attached windows keep their shared edges across displays with different scaling.
+
+### Zmiany
+
+- Przy uruchomieniu VolcaDesk otwiera ostatnią lokalną bibliotekę. Plik wskazany w Windows ma pierwszeństwo. W menu „Ostatnio otwierane” znajdziesz do pięciu bibliotek i opcję wyczyszczenia listy bez usuwania plików.
+- Kliknij sampel, żeby go odsłuchać. Zaznaczanie grupy, przeciąganie sampli i wybór patternu nie włączają odtwarzania. W Waveform są przyciski Poprzedni, Play/Pauza i Następny.
+- Ukryj puste sloty w Bibliotece z zachowaniem numerów nagrań. Program pamięta ten wybór. Przycisk „Pobierz z Volki” jest teraz obok „Wyślij do Volki”.
+- F1 otwiera pomoc dla aktywnego okna w każdym z pięciu języków. Ctrl+Shift ze strzałkami, Home lub End rozszerza zaznaczenie w Bibliotece i Eksploratorze.
+- Poprawiono nakładające się etykiety w Ustawieniach i imporcie patternów. Po wczytaniu fali klawiatura nadal obsługuje listę. Przypięte okna zachowują wspólne krawędzie po przeniesieniu na ekran z inną skalą.
+
+## 0.2.74
+
+### Changes
+
+- Click a recording in Library to preview it. Selecting a group with Ctrl or Shift and dragging samples stay silent. Clicking a pattern selects it without starting playback.
+- Waveform now has Previous, Play/Pause and Next buttons linked to the main player.
+
+### Zmiany
+
+- Kliknij nagranie w Bibliotece, aby je odsłuchać. Zaznaczanie z Ctrl lub Shift i przeciąganie nie uruchamiają odsłuchu. Kliknięcie patternu tylko go wybiera.
+- W Waveform są teraz przyciski Poprzedni, Play/Pauza i Następny połączone z głównym odtwarzaczem.
+
+## 0.2.73
+
+### Changes
+
+- Use Show empty slots in Library to switch between all 200 slots and recordings only. VolcaDesk remembers this setting. Slot numbers stay the same.
+- Settings and pattern import now clear the entire checkbox background before repainting, so labels stay readable.
+
+### Zmiany
+
+- Pole „Pokaż puste sloty” w Bibliotece przełącza między wszystkimi 200 slotami a samymi nagraniami. VolcaDesk pamięta ten wybór i zachowuje numery slotów.
+- Poprawiono odświeżanie pól wyboru w Ustawieniach i przy imporcie patternu. Poprzedni tekst nie zasłania już etykiet.
+
+## 0.2.72
+
+### Changes
+
+- Read from Volca now sits next to Send to Volca in Library. Ctrl+D and the player menu still start the same download.
+
+### Zmiany
+
+- W Bibliotece obok wyróżnionego „Wyślij do Volki” jest teraz szare „Pobierz z Volki”. Tak samo jak Ctrl+D i polecenie odtwarzacza pyta o niezapisane zmiany przed pobraniem.
+
+## 0.2.71
+
+### Changes
+
+- Click ? beside the player menu for a built-in guide in all five languages. F1 goes straight to the topic for the current window.
+- Use Ctrl+Shift with the arrow keys, Home or End to extend a selection while keeping earlier rows in Library or Explorer.
+- When a file finishes loading, the Waveform window leaves keyboard focus on the list you are using.
+- Dialog close buttons stay clear of the title. Attached panels keep their shared edges when moving between displays with different scaling.
+
+### Zmiany
+
+- Kliknij ? obok menu odtwarzacza, aby otworzyć instrukcję w jednym z pięciu języków. F1 przechodzi do tematu dotyczącego aktywnego okna.
+- W Bibliotece i Eksploratorze Ctrl+Shift ze strzałkami, Home lub End rozszerza zakres z zachowaniem wcześniej wybranych pozycji.
+- Po wczytaniu pliku Waveform pozostawia obsługę klawiatury w używanej liście.
+- Przyciski zamknięcia nie zasłaniają tytułów okien dialogowych. Panele zachowują wspólne krawędzie po przeniesieniu między ekranami o różnej skali.
+
 ## 0.2.70
 
 ### Changes

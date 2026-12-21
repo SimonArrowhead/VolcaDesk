@@ -217,6 +217,26 @@ static partial class Tests {
         form.Mouse(271,192,pump:false);
         form.CheckModes();
         ws.Samples.Mouse(73,89);
+        Library.Check(a.Head is {State:Transport.Playing,Pattern:false,Index:1} && Render(a,32).Any(b=>b!=0),
+            "Kliknięcie nagrania musi od razu dać dźwięk");
+        ws.Wave.CheckTransport(preview);
+        ws.Patterns.Mouse(64,68);
+        Library.Check(a.Head is {State:Transport.Stopped,Pattern:true,Index:0},"Kliknięcie patternu przejęło odsłuch");
+        ws.Patterns.SecondClick(64,68);
+        Library.Check(a.Head.State==Transport.Stopped,"Dwuklik patternu uruchomił odsłuch");
+        ws.Wave.CheckTransport(preview);
+        ws.Patterns.Mouse(64,68);
+        Library.Check(a.Head.State==Transport.Stopped,"Kliknięcie grającego patternu");
+        ws.Samples.ClickSlot(1,Keys.Control);ws.Samples.ClickSlot(5,Keys.Shift);
+        Library.Check(a.Head.State==Transport.Stopped,"Zaznaczanie grupy uruchomiło odsłuch");
+        ws.Samples.Mouse(73,109);
+        Library.Check(a.Head is {State:Transport.Stopped,Pattern:false,Index:2},"Odsłuch pustego slotu");
+        ws.Samples.Mouse(73,89);
+        Render(a,128);
+        double progress=a.Head.Position;
+        ws.Samples.SecondClick(73,89);
+        Library.Check(a.Head.Position==progress,"Dwuklik powtórzył początek sampla");
+        Console.WriteLine("OK library click audio, no double trigger, silent pattern selection, Waveform transport");
         form.Mouse(74,180);
         Library.Check(a.Head is {State:Transport.Playing,Pattern:false,Index:1},"Wybór sampla i Play");
         form.Mouse(114,180);Library.Check(a.Head.State==Transport.Paused,"Pauza");

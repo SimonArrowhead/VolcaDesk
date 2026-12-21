@@ -79,12 +79,17 @@ sealed partial class Workspace:IDisposable {
         void Command(string caption,DialogPage page)=>menu.Items.Add(new ToolStripMenuItem(caption,null,(_,_)=>OpenDialog(page)));
         menu.Items.Add(new ToolStripSeparator());
         Command("&Ustawienia…",DialogPage.Options);
+        menu.Items.Add(new ToolStripMenuItem("Pomoc",null,(_,_)=>OpenGuide(Main)){ShortcutKeyDisplayString="F1"});
         Command("Zgłoś &błąd…",DialogPage.Report);
         Command("&O programie…",DialogPage.About);
         // Polecenia odbioru i zapisu dostają nazwę zależną od stanu przy każdym otwarciu menu.
         foreach(var items in new[]{menu.Items,view.DropDownItems,colors.DropDownItems})
             foreach(var item in items.OfType<ToolStripMenuItem>())
                 if(!string.IsNullOrEmpty(item.Text))captions.Add((item,item.Text));
+    }
+    internal void OpenGuide(DeckWindow owner){
+        using var guide=new GuideDialog(this,owner);
+        guide.ShowDialog(owner);
     }
     void OpenDialog(DialogPage page){
         using var dialog=new DeskDialog(this,page);

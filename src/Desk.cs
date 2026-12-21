@@ -118,7 +118,7 @@ sealed partial class Desk:DeckWindow {
             _=Recover(RecoveryStep.Stalled,transferDevice);
     }
     internal string Status=>info.Operation;
-    internal const string VersionNumber="0.2.70";
+    internal const string VersionNumber="0.2.75";
 
     [StructLayout(LayoutKind.Sequential)]
     readonly record struct WindowPos(nint Window,nint After,int X,int Y,int Width,int Height,uint Flags);

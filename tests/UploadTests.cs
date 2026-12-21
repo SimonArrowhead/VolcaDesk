@@ -2,6 +2,7 @@ namespace VolcaDesk;
 
 sealed partial class SampleWindow {
     internal bool SendEnabled=>HitBody(SendButton.Left+SendButton.Width/2,SendButton.Top+SendButton.Height/2)==SendId;
+    internal void ClickSendEdge()=>Mouse(SendButton.Left+3,SendButton.Top+SendButton.Height/2);
     internal void CheckSendMargin(string? preview){
         var old=Bounds;
         int first=First;
@@ -10,6 +11,9 @@ sealed partial class SampleWindow {
             var button=SendButton;
             int x=button.Left+button.Width/2;
             int gap=(int)Math.Round(button.Top*ScaleUI)-(int)Math.Round(PanelBottom*ScaleUI);
+            Library.Check(ReadButton.Left>18 && ReadButton.Right<button.Left && ReadButton.Top==button.Top &&
+                HitBody(ReadButton.Left+5,button.Top)==ReceiveId && HitBody(ReadButton.Right,button.Top)==0,
+                "Pobieranie obok wysyłki przy skali "+scale);
             Library.Check(gap>=2 && button.Top-PanelBottom==4 && H-3-button.Bottom==4 &&
                 HitBody(x,button.Top-1)==0 && HitBody(x,button.Top)==SendId &&
                 HitBody(x,button.Bottom)==0,"Odstęp i pole przycisku wysyłki przy skali "+scale);
@@ -303,7 +307,7 @@ static partial class Tests {
         Library.Check(questions==1 && wire.Messages.Count==0 && last.Contains("001") && last.Contains("005") &&
             last.Contains("Patterny") && samples.SendEnabled,"Anulowanie wysyłki sampli i patternów");
         option="Wyślij sample";
-        samples.Mouse(-166,-15);Until(()=>!form.Sending);
+        samples.ClickSendEdge();Until(()=>!form.Sending);
         Library.Check(wire.Messages.SequenceEqual(new[]{(0x4e,5),(0x4f,5),(0x4e,1),(0x4f,1)}) &&
             form.CanSend(true) && !form.CanSend(false) && !ws.Wave.IsEdited(1) &&
             io.source.Patterns[0].SequenceEqual(bank.Patterns[0]) && io.source.Slots[5].Pcm.SequenceEqual(bank.Slots[1].Pcm),
@@ -378,7 +382,7 @@ static partial class Tests {
         Library.Check(form.EditSlot(4,tooLong,0) && form.PendingBank.Size==DiskClip.Limit+2,
             "Przygotowanie banku o jedną próbkę ponad limit");
         questions=0;written=wire.Messages.Count;
-        samples.Mouse(-166,-15);patterns.SendFromMenu(false);Send(false);Send(true);
+        samples.ClickSendEdge();patterns.SendFromMenu(false);Send(false);Send(true);
         Library.Check(!form.CanSend(true) && !form.CanSend(false) && questions==0 && wire.Messages.Count==written,"Limit musi blokować obie wysyłki");
         ws.Explorer.Hide();
         ws.Preview(preview,"overflow");

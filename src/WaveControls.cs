@@ -8,6 +8,8 @@ sealed partial class WaveWindow {
         if(!Player.CanListen)return 0;
         var h=Engine.Head;
         EnsureView(h);
+        for(int id=PreviousId;id<=NextId;id++)
+            if(ControlBounds(id).Contains(x,y))return CanTransport(id)?id:0;
         if(frames==0)return 0;
         if(x>=LeftEdge-5 && x<=RightEdge+5 && y>=TopEdge-3 && y<=BottomEdge+1){
             if(!h.Pattern){
@@ -114,6 +116,11 @@ sealed partial class WaveWindow {
         var h=Engine.Head;
         if(!Player.CanListen || h.Index<0 || h.Index!=dragIndex || h.Pattern!=shownPattern)return;
         switch(action){
+            case PreviousId:Player.Navigate(-1);break;
+            case PlayId:
+                if(h.State==Transport.Playing)Player.PauseSound();else Player.PlaySound();
+                break;
+            case NextId:Player.Navigate(1);break;
             case UndoId:Undo(h.Index);break;
             case ResetId:Change(h.Index,new SampleEdit(Original(h.Index)));break;
             case ExportId when Disk!=null:_=Player.SaveAudio(true);break;

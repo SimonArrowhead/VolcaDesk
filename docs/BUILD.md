@@ -1,4 +1,4 @@
-# Building VolcaDesk 0.2.70
+# Building VolcaDesk 0.2.75
 
 The [main project](../src/VolcaDesk.csproj) is a Windows Forms application written in C#. The .NET SDK compiler also builds VolcaPort.exe as a deterministic x86 executable against the Windows .NET Framework 4.x libraries. Keep both executables in the same directory.
 
@@ -26,12 +26,12 @@ Install Inno Setup 6.5 or later in the 6.x series with Polish, German and Spanis
 
 ```powershell
 .\installer\Build.ps1 -Portable
-Get-Content .\build\0.2.70\SHA256SUMS.txt
+Get-Content .\build\0.2.75\SHA256SUMS.txt
 ```
 
 The installer and ZIP use the same self-contained win-x64 publish directory. To exercise installer language selection, reinstallation and removal, run `.\installer\Test-Setup.ps1`. It builds a separate test installer in the build directory, with no registration or Start menu shortcuts. The production installer is for the current Windows user.
 
-The script writes `SHA256SUMS.txt` and `MD5SUMS.txt` next to the finished packages. [Compare your build](../installer/README.md) with the published SHA-256 values from the [0.2.70 release](https://github.com/SimonArrowhead/VolcaDesk/releases/tag/v0.2.70). Building with a different SDK, runtime patch or packaging tool can produce different files. The packages are unsigned. The ZIP runs without installation but still stores user preferences on the PC.
+The script writes `SHA256SUMS.txt` and `MD5SUMS.txt` next to the finished packages. [Compare your build](../installer/README.md) with the published SHA-256 values from the [0.2.75 release](https://github.com/SimonArrowhead/VolcaDesk/releases/tag/v0.2.75). Building with a different SDK, runtime patch or packaging tool can produce different files. The packages are unsigned. The ZIP runs without installation but still stores user preferences on the PC.
 
 ## Third-party components
 

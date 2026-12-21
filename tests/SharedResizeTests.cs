@@ -3,10 +3,16 @@ namespace VolcaDesk;
 
 sealed partial class ExplorerWindow {
     internal void CheckDivider(){
+        // Measure resizing on one monitor, independently of the cursor and
+        // the display Windows chose when the tool window was first shown.
+        var area=Screen.PrimaryScreen!.WorkingArea;
+        Bounds=new(area.Left+32,area.Top+32,480,500);
+        Application.DoEvents();
         var scale=ScaleUI;
         int rows=Rows,files=W-RightPane;
         Size+=new Size(140,126);
-        Library.Check(ScaleUI==scale && Rows>=rows+4 && W-RightPane>files+90,"Więcej plików bez skalowania tekstu");
+        Library.Check(ScaleUI==scale && Rows>=rows+4 && W-RightPane>files+90,
+            $"Więcej plików bez skalowania tekstu. Skala {scale} -> {ScaleUI}, wiersze {rows} -> {Rows}, szerokość {files} -> {W-RightPane}, {Bounds}");
         int x=Split;
         Mouse(x+8,160,50);
         Library.Check(!TreeHidden && Split==x+(int)Math.Round(50/scale),"Przeciągnięcie rozdzielacza");

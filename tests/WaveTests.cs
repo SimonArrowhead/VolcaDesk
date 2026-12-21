@@ -59,7 +59,37 @@ sealed partial class PatternWindow {
     }
 }
 
+abstract partial class DeckWindow {
+    internal void SecondClick(int x,int y){
+        int px=(int)Math.Round(x*ScaleUI),py=(int)Math.Round(y*ScaleUI);
+        OnMouseDown(new(MouseButtons.Left,2,px,py,0));
+        OnMouseUp(new(MouseButtons.Left,2,px,py,0));
+    }
+}
+
 sealed partial class WaveWindow {
+    internal void CheckTransport(string? preview){
+        var start=Engine.Head;
+        void Click(int id){
+            EnsureView(Engine.Head);
+            var r=ControlBounds(id);
+            Library.Check(HitBody(r.Left+2,r.Top+2)==id && HitBody(r.Right-2,r.Bottom-2)==id &&
+                r.Right<ControlBounds(shownPattern?MinusId:SaveId).Left,"Przyciski Waveform");
+            Mouse(r.Left+r.Width/2,r.Top+r.Height/2);
+        }
+        if(start.State==Transport.Playing){
+            Click(PlayId);
+            Library.Check(Engine.Head.State==Transport.Paused && Engine.Head.Position==start.Position,"Pauza w Waveform");
+        }
+        Picture(preview,start.Pattern?"pattern-transport":"sample-transport");
+        Click(PlayId);
+        Library.Check(Engine.Head.State==Transport.Playing,"Play w Waveform");
+        Click(NextId);
+        Library.Check(Engine.Head.State==Transport.Playing && Engine.Head.Pattern==start.Pattern &&
+            Engine.Head.Index==(start.Pattern?1:5),"Następny w Waveform pomija puste sloty");
+        Click(PreviousId);
+        Library.Check(Engine.Head.State==Transport.Playing && Engine.Head.Index==start.Index,"Poprzedni w Waveform");
+    }
     internal void ResetByMouse(){
         var r=ControlBounds(ResetId);
         Mouse(r.Left+r.Width/2,r.Top+r.Height/2);
