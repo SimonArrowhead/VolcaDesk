@@ -1,6 +1,6 @@
 import {check,validatePattern} from './bank.js'
 import {DeviceChanges} from './midi.js?desk=8'
-import {$,t,ask,notify} from './ui.js?desk=3'
+import {$,el,t,pl,ask,notify,button,modal,close,cancelButton} from './ui.js?desk=3'
 
 // The only durable audio storage is IndexedDB on this browser profile.
 // Every tab edits a private working copy. A reload prefers that tab's checkpoint.
@@ -43,10 +43,37 @@ function finished(tx){
     tx.onabort=()=>reject(tx.error)
   })
 }
-export async function sessions(snapshot,restore){
-  const menu=$('sessionCommand')
-  let db,enabled=true,id,timeout,changed=false,failed=false
-  const label=()=>menu.setAttribute('aria-checked',String(enabled))
+export async function sessions(snapshot,restore,beforeReplacing){
+  const menu=$('sessionCommand'),recent=$('recentCommand'),owned=new Map()
+  let db,enabled=true,id,project='demo',timeout,changed=false,failed=false,legacy
+  const label=()=>{
+    menu.setAttribute('aria-checked',String(enabled))
+    recent.disabled=!enabled||!db
+  }
+  function begin(next){
+    flush()
+    project=next||crypto.randomUUID()
+    id=owned.get(project)
+  }
+  const get=key=>request(db.transaction('sessions').objectStore('sessions').get(key))
+  // The previous version had one current checkpoint and no catalogue.
+  function withLegacy(entries=[]){
+    return legacy&&!entries.some(row=>row.key===legacy.key)?[...entries,legacy]:entries
+  }
+  async function openProject(key,interactive){
+    const data=await get(key)
+    if(!data||!enabled)return false
+    const changes=new DeviceChanges()
+    changes.previous=unarchive(data.previous)
+    changes.known=data.known;changes.uncertain=data.uncertain
+    const bank=unarchive(data.bank)
+    project=data.project||key
+    if(!data.project)legacy={key,project,name:data.name,dirty:data.dirty,time:data.updated}
+    id=key
+    sessionStorage.setItem(tab,key)
+    restore({...data,bank,changes},interactive)
+    return true
+  }
   function problem(){
     if(!failed)notify(t('Could not remember the session. Save a library file with Ctrl+S.','Nie udało się zapamiętać sesji. Zapisz plik biblioteki przez Ctrl+S.'))
     failed=true
@@ -61,22 +88,14 @@ export async function sessions(snapshot,restore){
       store.createIndex('updated','updated')
     }
     db=await request(open)
+    label()
     db.onversionchange=()=>db.close()
     if(enabled){
       const store=db.transaction('sessions').objectStore('sessions')
       const recent=await request(store.index('updated').getAllKeys())
       const previous=sessionStorage.getItem(tab)
       const key=recent.includes(previous)?previous:recent.at(-1)
-      if(key){
-        const data=await request(db.transaction('sessions').objectStore('sessions').get(key))
-        if(data){
-          const changes=new DeviceChanges()
-          changes.previous=unarchive(data.previous)
-          changes.known=data.known;changes.uncertain=data.uncertain
-          restore({...data,bank:unarchive(data.bank),changes})
-          sessionStorage.setItem(tab,key)
-        }
-      }
+      if(key)await openProject(key,false)
     }
   }catch{problem()}
   async function flush(){
@@ -84,20 +103,40 @@ export async function sessions(snapshot,restore){
     if(!enabled||!changed||!db)return
     try{
       if(localStorage.getItem(pref)==='off')return
-      if(!id)id=crypto.randomUUID()
+      // Never edit another tab's checkpoint, even after opening it from Recent.
+      if(!owned.has(project))owned.set(project,crypto.randomUUID())
+      const key=owned.get(project)
+      id=key
       const {bank,changes,...meta}=snapshot()
-      const record={...meta,updated:Date.now(),bank:archive(bank),previous:archive(changes.previous),
+      const record={...meta,project,updated:Date.now(),bank:archive(bank),previous:archive(changes.previous),
         known:changes.known,uncertain:changes.uncertain}
       const tx=db.transaction('sessions','readwrite')
       const store=tx.objectStore('sessions')
-      store.put(record,id)
-      const recent=store.index('updated').getAllKeys()
-      recent.onsuccess=()=>{
-        for(const key of recent.result.slice(0,-4))store.delete(key)
+      store.put(record,key)
+      // No 'updated' field on the catalogue, so older versions ignore it.
+      // Listing five projects must not decode five libraries worth of audio.
+      const catalog=store.get('@recent')
+      catalog.onsuccess=()=>{
+        const head={key,project:record.project,name:meta.name,dirty:meta.dirty,time:record.updated}
+        const entries=[head,...withLegacy(catalog.result).filter(row=>row.key!==key)]
+        const seen=new Set(),keep=new Set()
+        for(const row of entries){
+          if(!seen.has(row.project))keep.add(row.key)
+          seen.add(row.project)
+          if(seen.size===5)break
+        }
+        // Keep a few separate checkpoints for concurrent tabs as well.
+        for(const row of entries)if(keep.size<8)keep.add(row.key)
+        store.put(entries.filter(row=>keep.has(row.key)),'@recent')
+        const keys=store.index('updated').getAllKeys()
+        keys.onsuccess=()=>{
+          for(const old of keys.result.slice(0,-3))if(!keep.has(old))store.delete(old)
+        }
       }
-      sessionStorage.setItem(tab,id)
+      sessionStorage.setItem(tab,key)
       changed=false
       await finished(tx)
+      legacy=null
       failed=false
     }catch{changed=true;problem()}
   }
@@ -106,9 +145,40 @@ export async function sessions(snapshot,restore){
     changed=true
     clearTimeout(timeout);timeout=setTimeout(flush,250)
   }
+  recent.onclick=async()=>{
+    const title=t('Open recent','Ostatnio otwierane')
+    modal(title,['…'],[],()=>{})
+    try{
+      await flush()
+      const entries=withLegacy(await get('@recent'))
+      const rows=[],seen=new Set()
+      for(const row of entries){
+        if(seen.has(row.project))continue
+        seen.add(row.project)
+        const current=row.key===id
+        const b=button('',()=>{
+          close()
+          beforeReplacing(async()=>{
+            modal(title,[row.name],[],()=>{})
+            try{
+              if(!await openProject(row.key,true))throw Error()
+            }catch{notify(t('Could not restore this library.','Nie udało się przywrócić tej biblioteki.'))}
+            finally{close()}
+          })
+        },'recentLibrary')
+        const when=new Date(row.time).toLocaleString(pl?'pl-PL':'en-GB',{dateStyle:'short',timeStyle:'short'})
+        b.disabled=current
+        b.title=row.name
+        b.append(el('span',null,(current?'✓  ':'')+row.name+(row.dirty?' *':'')),el('time',null,when))
+        rows.push(b)
+        if(rows.length===5)break
+      }
+      modal(title,rows.length?rows:[t('No recent libraries yet.','Brak ostatnio otwieranych bibliotek.')],[cancelButton()])
+    }catch{close();problem()}
+  }
   function set(value){
     enabled=value;label();changed=false;clearTimeout(timeout)
-    if(!value)sessionStorage.removeItem(tab)
+    if(!value){sessionStorage.removeItem(tab);owned.clear();id=null;legacy=null}
   }
   menu.onclick=()=>{
     if(!db)return problem()
@@ -128,5 +198,5 @@ export async function sessions(snapshot,restore){
   window.addEventListener('storage',e=>{if(e.key===pref)set(e.newValue!=='off')})
   window.addEventListener('pagehide',flush)
   document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()})
-  return schedule
+  return {schedule,begin}
 }

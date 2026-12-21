@@ -342,6 +342,11 @@ dialog::backdrop{background:#12141475}
 #modalBody p,#modalBody strong{white-space:pre-line;overflow-wrap:anywhere}
 #modalBody .danger{color:var(--signal)}
 #modalBody button{color:var(--ink);height:30px}
+#modalBody:has(.recentLibrary){gap:5px;padding:8px;grid-template-columns:minmax(0,1fr)}
+#modalBody .recentLibrary{height:36px;justify-content:space-between;gap:12px;padding:0 10px;min-width:0}
+#modalBody .recentLibrary span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#modalBody .recentLibrary time{font:11px var(--mono);flex:none}
+#modalBody .recentLibrary:disabled{opacity:.82}
 #modalActions{flex-wrap:wrap;justify-content:flex-end;gap:8px}
 #modalActions button{height:30px;min-width:80px}
 #modalActions button:first-child:not(:only-child){margin-right:auto}
@@ -448,7 +453,9 @@ dialog::backdrop{background:#12141475}
 /* Player and the shared Library footer */
 #deck #midi{color:inherit;background:none;box-shadow:none;border:0;padding:0 2px;height:16px;justify-content:start;font:11px var(--mono);min-width:0}
 #deck #midi span{overflow:hidden;text-overflow:ellipsis}
-#deck #midi::before{content:'▼';color:#b4b4b5;font-size:10px}
+#readHint{display:flex;align-items:center;gap:6px;min-width:0;color:#ddd;white-space:nowrap;cursor:default}
+#readHint span{overflow:hidden;text-overflow:ellipsis}
+#readHint kbd{font:inherit;color:#bdbdc2}
 #deck #midi[data-busy]::before{content:'■';color:var(--led)}
 #deck #midi:hover{color:var(--led);text-decoration:underline}
 #deck .readLine{height:16px;font:11px var(--mono);gap:8px}
